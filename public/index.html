@@ -379,7 +379,7 @@ async function title(type,id){
 function services(){
   const me=++run, cs=[...new Set(S.services.map(s=>s.country))].sort((a,b)=>(b===HOME)-(a===HOME)||country(a).localeCompare(country(b)));
   app.innerHTML=`<h1>Services</h1><p id="sync" aria-live="polite"></p>${saveFailed?'<p class="warn">This browser is blocking storage, so changes will be lost when you close it.</p>':''}
-  ${cs.map(c=>`<h2>${c===HOME?'No VPN':'VPN to '+esc(country(c))}</h2><p class="warn" data-warn="${c}" hidden></p><ul class="services">${S.services.filter(s=>s.country===c).sort(byName).map(s=>`<li data-id="${esc(s.id)}"><div class="t"><span>${esc(s.name)}</span>${s.rule?'':'<button data-rm>Remove</button>'}</div>${seg(s.id,s.status,[['have','Have'],['want','Interested'],['off','Off']])}</li>`).join('')}</ul>`).join('')}
+  ${cs.map(c=>`<h2>${c===HOME?'No VPN':'VPN to '+esc(country(c))}</h2><p class="warn" data-warn="${c}" hidden></p><ul class="services">${S.services.filter(s=>s.country===c).sort(byName).map(s=>`<li data-id="${esc(s.id)}"><div class="t"><span>${esc(s.name)}</span><button data-rm aria-label="Remove ${esc(s.name)}">Remove</button></div>${seg(s.id,s.status,[['have','Have'],['want','Interested'],['off','Off']])}</li>`).join('')}</ul>`).join('')}
   <h2>Add a service</h2><p class="soft">Any service in any country, including ones you already use elsewhere.</p>
   <select id="ac" aria-label="Country"><option value="">Choose a country</option></select><div id="ap"></div>
   <h2>Backup</h2><p class="soft">Copy your services and watchlist as text, to keep a spare or give someone a starting point.</p>
@@ -387,7 +387,10 @@ function services(){
   <p class="note">Streaming availability data is from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
   showSync();
   app.querySelectorAll('.services').forEach(ul=>{ onSeg(ul,(id,v)=>{ S.services.find(s=>s.id===id).status=v; feed=null; save(); });
-    ul.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{ const id=b.closest('li').dataset.id; S.services=S.services.filter(s=>s.id!==id); feed=null; save(); services(); })); });
+    ul.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{ const li=b.closest('li'), gone=S.services.find(s=>s.id===li.dataset.id);
+      S.services=S.services.filter(s=>s!==gone); feed=null; save(); $('#ac').value=''; $('#ap').innerHTML='';
+      li.innerHTML=`<div class="t"><span class="soft">${esc(gone.name)} removed</span><button>Undo</button></div>`; const u=$('button',li); u.focus({preventScroll:true});
+      u.onclick=()=>{ if(!S.services.some(s=>s.id===gone.id)) S.services.push(gone); feed=null; save(); const y=scrollY; services(); scrollTo(0,y); }; })); });
   cs.forEach(async c=>{ try{ const pl=await providerList(c); if(me!==run)return; const miss=S.services.filter(s=>s.country===c&&!pl.some(p=>matches(s,p.id,p.name)));
     const w=$(`[data-warn="${c}"]`); if(miss.length&&w){ w.hidden=false; w.textContent=`TMDB has no ${country(c)} listings for ${miss.map(s=>s.name).join(', ')}, so it won't appear in results.`; } }catch(e){} });
   once('regions',()=>api('/watch/providers/regions',{language:'en-AU'})).then(r=>{ if(me!==run)return; $('#ac').insertAdjacentHTML('beforeend',r.results.map(x=>({c:x.iso_3166_1,name:country(x.iso_3166_1)})).sort(byName).map(x=>`<option value="${esc(x.c)}">${esc(x.name)}</option>`).join('')); }).catch(e=>{ if(me===run) $('#ap').innerHTML=errHTML(e); });
@@ -396,7 +399,8 @@ function services(){
       ap.innerHTML='<label class="f" for="pf">Service name</label><input id="pf" type="text" placeholder="Type to filter" autocomplete="off"><div class="pick"></div>';
       const draw=()=>{ const q=$('#pf').value.toLowerCase(), m=pl.filter(p=>p.name.toLowerCase().includes(q)); $('.pick').innerHTML=m.map(p=>`<button data-p="${p.id}">${esc(p.name)}</button>`).join('')||'<p style="padding:12px;margin:0">No service by that name in this country.</p>'; };
       draw(); $('#pf').oninput=draw;
-      $('.pick').onclick=ev=>{ const b=ev.target.closest('[data-p]'); if(!b)return; const p=pl.find(x=>x.id===+b.dataset.p); const id='p'+p.id+'-'+c; S.services.push({id,provider:p.id,name:p.name,country:c,status:'have'}); feed=null; save(); services(); const li=[...app.querySelectorAll('li')].find(l=>l.dataset.id===id); li&&li.scrollIntoView({block:'center'}); };
+      $('.pick').onclick=ev=>{ const b=ev.target.closest('[data-p]'); if(!b)return; const p=pl.find(x=>x.id===+b.dataset.p); const rule=Object.keys(RULES).find(r=>RULES[r].test(p.name.trim())), id=(rule||'p'+p.id)+'-'+c;
+        S.services.push(rule?{id,rule,name:DEFAULTS.find(d=>d.rule===rule).name,country:c,status:'have'}:{id,provider:p.id,name:p.name,country:c,status:'have'}); feed=null; save(); services(); const li=[...app.querySelectorAll('li')].find(l=>l.dataset.id===id); li&&li.scrollIntoView({block:'center'}); };
     }catch(x){ ap.innerHTML=errHTML(x); } };
   $('#cp').onclick=async()=>{ const txt=JSON.stringify({services:S.services,watchlist:S.watchlist});
     try{ await navigator.clipboard.writeText(txt); $('#bk').textContent='Backup copied. Paste it into a note to keep it.'; }catch(e){ $('#bk').innerHTML='<p>Select and copy this text:</p><textarea rows="5" readonly></textarea>'; $('#bk textarea').value=txt; } };
