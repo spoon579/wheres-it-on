@@ -4,6 +4,10 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "vars": { "ACCESS_TEAM_DOMAIN": "robsofficetips.cloudflareaccess.com" },
+  // Each person's watchlist and services. Created automatically on deploy.
+  "durable_objects": { "bindings": [{ "name": "PERSON", "class_name": "Person" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Person"] }],
   // Creates the DNS record and certificate on deploy.
   "routes": [{ "pattern": "where-its-on.robsofficetips.com", "custom_domain": true }],
   // Off, because these addresses would bypass the family login on the domain above.

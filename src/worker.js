@@ -1,4 +1,8 @@
-// Serves the app from public/, and passes /api/* on to TMDB with the key added.
+import { whoIs } from './access.js';
+export { Person } from './person.js';
+
+// Serves the app from public/, passes /api/* on to TMDB with the key added,
+// and keeps each person's watchlist and services at /api/me/sync.
 // The key is a Cloudflare secret called TMDB_KEY, so it never reaches the browser.
 const ALLOWED = [
   /^\/search\/multi$/, /^\/discover\/(movie|tv)$/, /^\/genre\/(movie|tv)\/list$/,
@@ -8,10 +12,38 @@ const ALLOWED = [
 const HOURS = 6;
 const problem = (status, error) => Response.json({ error }, { status, headers: { 'cache-control': 'no-store' } });
 
+const KEY = /^(s\/[\w-]{1,40}|w\/(movie|tv)\/\d{1,10})$/;
+
+async function sync(request, env, url) {
+  if (request.method !== 'POST') return problem(405, 'Only POST is supported.');
+  if (request.headers.get('origin') !== url.origin) return problem(403, 'Wrong origin.');
+  let who;
+  try { who = await whoIs(request, env); } catch (e) { return problem(502, "Couldn't check your sign-in. Changes will sync later."); }
+  if (who.reason === 'not-configured') return problem(503, "Syncing isn't set up yet: the ACCESS_AUD secret is missing in Cloudflare.");
+  if (who.reason === 'wrong-audience') return problem(401, "The ACCESS_AUD secret doesn't match this app's Access application.");
+  if (!who.email) return problem(401, "Couldn't confirm your sign-in (" + who.reason + '). Reload the page.');
+  const text = await request.text();
+  if (text.length > 1_000_000) return problem(413, 'Too many changes at once.');
+  let body;
+  try { body = JSON.parse(text); } catch (e) { return problem(400, 'Unreadable request.'); }
+  let changes = body?.changes;
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return problem(400, 'Unreadable request.');
+  for (const [k, c] of Object.entries(changes)) {
+    if (!KEY.test(k) || !c || !Number.isSafeInteger(c.t) || c.t < 1 || typeof c.v !== 'object' || Array.isArray(c.v) || JSON.stringify(c.v).length > 2000)
+      return problem(400, "One of the changes couldn't be saved.");
+  }
+  // A shared device last used by someone else: don't put their list into this person's.
+  if (body.user && body.user !== who.email) changes = {};
+  const person = env.PERSON.get(env.PERSON.idFromName(who.email));
+  const items = await (await person.fetch('https://person/', { method: 'POST', body: JSON.stringify(changes) })).json();
+  return Response.json({ user: who.email, items }, { headers: { 'cache-control': 'no-store' } });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (url.pathname === '/api/me/sync') return sync(request, env, url);
     if (request.method !== 'GET') return problem(405, 'Only GET is supported.');
     const path = url.pathname.slice(4);
     if (!ALLOWED.some(r => r.test(path))) return problem(404, 'Not found.');

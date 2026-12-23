@@ -109,10 +109,68 @@ const DEFAULTS = [
 
 /* ---------- storage ---------- */
 const KEY='whereson';
-let S={services:DEFAULTS,watchlist:[],scope:'have',via:'any'};
+const copy=x=>JSON.parse(JSON.stringify(x));
+let S={services:copy(DEFAULTS),watchlist:[],scope:'have',via:'any'};
 try{ Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}')); delete S.key; }catch(e){}
 let saveFailed=false;
-function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); saveFailed=false; }catch(e){ saveFailed=true; } }
+function store(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); saveFailed=false; }catch(e){ saveFailed=true; } }
+function save(){ track(); store(); if(Object.keys(S.dirty).length){ clearTimeout(pushTimer); pushTimer=setTimeout(sync,700); } }
+
+/* ---------- syncing between a person's devices ----------
+   Each service and saved title syncs separately. S.base is what was last known,
+   S.dirty is what has changed here since, with the time it changed. */
+let pushTimer, syncing=null, syncAgain=false, syncNote='', lastT=0;
+const keyed=(sv,wl)=>Object.fromEntries([...sv.map(s=>['s/'+s.id,s]),...wl.map(t=>[`w/${t.type}/${t.id}`,t])]);
+const asText=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,JSON.stringify(v)]));
+const okService=s=>!!s&&/^[\w-]{1,40}$/.test(s.id)&&typeof s.name==='string'&&/^[A-Z]{2}$/.test(s.country)&&['have','want','off'].includes(s.status)&&(s.rule?Object.hasOwn(RULES,s.rule):Number.isInteger(s.provider));
+const okTitle=t=>!!t&&/^(movie|tv)$/.test(t.type)&&Number.isInteger(t.id)&&typeof t.title==='string';
+function track(first){
+  const cur=keyed(S.services,S.watchlist), t=first?1:(lastT=Math.max(Date.now(),lastT+1));
+  for(const k in cur){ const j=JSON.stringify(cur[k]); if(j!==S.base[k]){ S.dirty[k]={t,v:copy(cur[k])}; S.base[k]=j; } }
+  for(const k in S.base) if(!(k in cur)){ S.dirty[k]={t,v:null}; delete S.base[k]; }
+}
+if(!S.base||!S.dirty){                   // first run: offer what's here, but let already-synced data win
+  S.base=asText(keyed(DEFAULTS,[])); S.dirty={};
+  S.watchlist.forEach((t,i)=>{ t.added=t.added||Date.now()-i; });
+  track(true); store();
+}
+function adopt(items){                   // the server's copy, plus anything not sent yet
+  const m=keyed(copy(DEFAULTS),[]), over=(k,v)=>{ if(v===null) delete m[k]; else if(k[0]==='s'?okService(v):okTitle(v)) m[k]=v; };
+  for(const k in items) over(k,items[k]);
+  for(const k in S.dirty) over(k,copy(S.dirty[k].v));
+  const was=JSON.stringify([S.services,S.watchlist]);
+  S.services=Object.keys(m).filter(k=>k[0]==='s').map(k=>m[k]);
+  S.watchlist=Object.keys(m).filter(k=>k[0]==='w').map(k=>m[k]).sort((a,b)=>(b.added||0)-(a.added||0));
+  S.base=asText(m);
+  return was!==JSON.stringify([S.services,S.watchlist]);
+}
+async function sync(){
+  if(syncing){ syncAgain=true; return syncing; }
+  clearTimeout(pushTimer);
+  return syncing=(async()=>{
+    const sent=copy(S.dirty), body=JSON.stringify({user:S.user||'',changes:sent});
+    try{
+      const r=await fetch(new URL('api/me/sync',location.origin+location.pathname),{method:'POST',body,redirect:'manual',keepalive:body.length<60000,headers:{'content-type':'application/json'}});
+      if(r.type==='opaqueredirect'){ syncNote='Your sign-in has expired. Reload the page to sync.'; if(document.visibilityState==='visible') signIn(); return; }
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok) throw Error(d.error||'Syncing failed ('+r.status+'). It will try again.');
+      if(S.user&&S.user!==d.user) S.dirty={};   // someone else has signed in on this device
+      else for(const k in sent) if(S.dirty[k]&&S.dirty[k].t===sent[k].t) delete S.dirty[k];
+      S.user=d.user; syncNote='';
+      const changed=adopt(d.items); store(); if(changed){ feed=null; refresh(); }
+    }catch(e){ syncNote=e instanceof TypeError?"Can't connect. Changes are kept here and will sync later.":e.message; }
+    finally{ syncing=null; showSync(); if(syncAgain){ syncAgain=false; sync(); } }
+  })();
+}
+function showSync(){ const el=document.getElementById('sync'); if(!el) return;
+  el.className=syncNote?'warn':'soft'; el.textContent=syncNote||(S.user?'Synced as '+S.user+'. Your services and watchlist follow you to any device where you sign in.':'Syncing…'); }
+function refresh(){                      // redraw with synced data, unless that would interrupt something
+  const f=document.activeElement; if(f&&/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) return;
+  if(document.querySelector('#ap input,#bk textarea')) return;
+  const y=scrollY; route(); scrollTo(0,y);
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'||Object.keys(S.dirty).length) sync(); });
+addEventListener('online',()=>sync());
 const B={type:'movie',genre:'',sort:'popularity.desc',svc:''};   // browse filters
 let query='';
 
@@ -305,7 +363,7 @@ async function title(type,id){
     ${d.overview?`<h2>About</h2><p>${esc(d.overview)}</p>`:''}${d.credits?.cast?.length?`<p class="soft">With ${esc(d.credits.cast.slice(0,5).map(c=>c.name).join(', '))}</p>`:''}
     ${other.length?`<h2>Also streaming on</h2>${other.map(([c,n])=>`<p><strong>${esc(country(c))}:</strong> <span class="soft">${esc(n.join(', '))}</span></p>`).join('')}`:''}`;
     const wl=$('#wl'), lab=()=>wl.textContent=saved()?'Remove from watchlist':'Add to watchlist'; lab();
-    wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===t.id)):[t,...S.watchlist]; save(); lab(); };
+    wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===t.id)):[{...t,added:Date.now()},...S.watchlist]; save(); lab(); };
     if(type==='tv'&&f.length){            // different services often have different seasons
       const ns=(d.seasons||[]).map(s=>s.season_number).filter(n=>n>0); if(ns.length<2) return;
       const per=await Promise.all(ns.map(n=>once(`se/${id}/${n}`,()=>api(`/tv/${id}/season/${n}/watch/providers`)).then(r=>({n,f:found(r.results||{},f)})).catch(()=>null)));
@@ -318,13 +376,14 @@ async function title(type,id){
 
 function services(){
   const me=++run, cs=[...new Set(S.services.map(s=>s.country))].sort((a,b)=>(b===HOME)-(a===HOME)||country(a).localeCompare(country(b)));
-  app.innerHTML=`<h1>Services</h1>${saveFailed?'<p class="warn">This browser is blocking storage, so changes will be lost when you close it.</p>':''}
+  app.innerHTML=`<h1>Services</h1><p id="sync" aria-live="polite"></p>${saveFailed?'<p class="warn">This browser is blocking storage, so changes will be lost when you close it.</p>':''}
   ${cs.map(c=>`<h2>${c===HOME?'No VPN':'VPN to '+esc(country(c))}</h2><p class="warn" data-warn="${c}" hidden></p><ul class="services">${S.services.filter(s=>s.country===c).sort(byName).map(s=>`<li data-id="${esc(s.id)}"><div class="t"><span>${esc(s.name)}</span>${s.rule?'':'<button data-rm>Remove</button>'}</div>${seg(s.id,s.status,[['have','Have'],['want','Interested'],['off','Off']])}</li>`).join('')}</ul>`).join('')}
   <h2>Add a service</h2><p class="soft">Any service in any country, including ones you already use elsewhere.</p>
   <select id="ac" aria-label="Country"><option value="">Choose a country</option></select><div id="ap"></div>
-  <h2>Backup</h2><p class="soft">Your watchlist and services are stored only in this browser. Copy a backup to keep them safe or move them to another device.</p>
+  <h2>Backup</h2><p class="soft">Copy your services and watchlist as text, to keep a spare or give someone a starting point.</p>
   <div class="row"><button class="btn" id="cp">Copy backup</button><button class="btn" id="rs">Restore backup</button></div><div id="bk" aria-live="polite" style="margin-top:12px"></div>
   <p class="note">Streaming availability data is from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+  showSync();
   app.querySelectorAll('.services').forEach(ul=>{ onSeg(ul,(id,v)=>{ S.services.find(s=>s.id===id).status=v; feed=null; save(); });
     ul.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{ const id=b.closest('li').dataset.id; S.services=S.services.filter(s=>s.id!==id); feed=null; save(); services(); })); });
   cs.forEach(async c=>{ try{ const pl=await providerList(c); if(me!==run)return; const miss=S.services.filter(s=>s.country===c&&!pl.some(p=>matches(s,p.id,p.name)));
@@ -341,7 +400,7 @@ function services(){
     try{ await navigator.clipboard.writeText(txt); $('#bk').textContent='Backup copied. Paste it into a note to keep it.'; }catch(e){ $('#bk').innerHTML='<p>Select and copy this text:</p><textarea rows="5" readonly></textarea>'; $('#bk textarea').value=txt; } };
   $('#rs').onclick=()=>{ $('#bk').innerHTML='<label class="f" for="bt">Paste your backup. It replaces the services and watchlist here.</label><textarea id="bt" rows="5"></textarea><button class="btn main block" id="bg">Restore backup</button><div id="be"></div>';
     $('#bg').onclick=()=>{ try{ const b=JSON.parse($('#bt').value);
-      const ok=Array.isArray(b.services)&&Array.isArray(b.watchlist)&&b.services.every(s=>s.id&&s.name&&/^[A-Z]{2}$/.test(s.country)&&['have','want','off'].includes(s.status)&&(s.rule?RULES[s.rule]:Number.isInteger(s.provider)))&&b.watchlist.every(t=>/^(movie|tv)$/.test(t.type)&&Number.isInteger(t.id)); if(!ok) throw 0;
+const ok=Array.isArray(b.services)&&Array.isArray(b.watchlist)&&b.services.every(okService)&&b.watchlist.every(okTitle); if(!ok) throw 0;
       S.services=b.services; S.watchlist=b.watchlist; feed=null; save(); services(); $('#bk').textContent='Backup restored.'; }catch(e){ $('#be').innerHTML='<p class="warn" style="margin-top:10px">That isn\'t a complete backup. Copy all of the text and paste it again.</p>'; } }; };
 }
 
@@ -360,6 +419,7 @@ document.addEventListener('click',e=>{ const l=e.target.closest('.titles a'); if
 addEventListener('hashchange',route);
 if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 route();
+sync();
 </script>
 </body>
 </html>
