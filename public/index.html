@@ -58,6 +58,7 @@ ul{list-style:none;margin:0;padding:0}
 .poster{width:68px;aspect-ratio:2/3;object-fit:cover;background:var(--raise);border-radius:3px;display:block}
 .name{font-size:19px;line-height:1.2;font-weight:600;overflow-wrap:anywhere}
 .meta{color:var(--soft);font-size:15px;margin:2px 0 8px}
+.here .poster,.here .name{opacity:.6}
 .tags{display:flex;flex-wrap:wrap;gap:6px}
 .tag{display:inline-flex;border-radius:4px;overflow:hidden;font-size:15px;line-height:1.2;font-weight:600;border:1.5px solid var(--c);color:var(--c)}
 .tag>span{padding:4px 8px}
@@ -289,10 +290,10 @@ function rowHTML(t){
   return `<li data-k="${t.type}/${t.id}"><a href="#/title/${t.type}/${t.id}">${img(t.poster)}<div><div class="name">${esc(t.title)}</div>
   <div class="meta">${t.type==='tv'?'TV':'Movie'}${t.year?', '+esc(t.year):''}${t.vote?', '+t.vote.toFixed(1)+'/10':''}</div><div class="tags"><span class="none">Checking…</span></div></div></a></li>`;
 }
-async function fillTags(li,t,list=live()){
+async function fillTags(li,t,list=live(),whose=S.via==='any'?'your':'these'){
   const box=$('.tags',li);
   try{ const f=found(await offers(t),list);
-    box.innerHTML=f.length?f.map(tag).join(''):`<span class="none">Not on ${S.via==='any'?'your services':'these services'}</span>`; return f;
+    box.innerHTML=f.length?f.map(tag).join(''):`<span class="none">Not on ${whose} services</span>`; return f;
   }catch(e){ box.innerHTML=`<span class="none warn">${esc(e.message)}</span>`; return null; }
 }
 const seg=(name,val,opts)=>`<div class="seg" role="group" data-seg="${name}">${opts.map(([v,l])=>`<button aria-pressed="${v===val}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
@@ -416,6 +417,21 @@ async function watchlist(){
 }
 
 function ranges(ns){ const o=[]; ns.sort((a,b)=>a-b).forEach(n=>{ const l=o[o.length-1]; l&&l[1]===n-1?l[1]=n:o.push([n,n]); }); return o.map(([a,b])=>a===b?a:a+'–'+b).join(', '); }
+// The other films in a movie's series, in release order. TMDB only has these for movies.
+async function series(id,current,list,me){
+  const box=$('#series');
+  try{
+    const c=await once('c/'+id,()=>api('/collection/'+id,{language:'en-AU'})); if(me!==run) return;
+    const today=new Date().toLocaleDateString('en-CA'), when=p=>p.release_date||'9999';
+    const parts=(c.parts||[]).filter(p=>(p.media_type||'movie')==='movie').sort((a,b)=>when(a)<when(b)?-1:when(a)>when(b)?1:0);
+    if(parts.length<2) return;
+    box.innerHTML=`<h2>In this series</h2><ul class="titles">${parts.map(p=>rowHTML(slim({...p,media_type:'movie'}))).join('')}</ul>`;
+    [...box.querySelectorAll('li')].forEach((li,i)=>{ const p=parts[i], say=x=>$('.tags',li).innerHTML=`<span class="none">${x}</span>`;
+      if(p.id===current){ const a=$('a',li); a.removeAttribute('href'); a.setAttribute('aria-current','true'); li.className='here'; say("You're viewing this one"); }
+      else if(when(p)>today) say('Not released yet');
+      else fillTags(li,slim({...p,media_type:'movie'}),list,'your'); });
+  }catch(e){ if(me===run) box.innerHTML='<h2>In this series</h2>'+errHTML(e); }
+}
 async function title(type,id){
   const me=++run;
   app.innerHTML='<button class="back" id="back">Back</button><div id="d"><p class="soft">Loading…</p></div>';
@@ -437,6 +453,7 @@ async function title(type,id){
     ${locked.map(s=>`<p class="soft">${esc(s.name)}${s.country===HOME?'':' '+esc(country(s.country))} has this, but not on the ads plan.</p>`).join('')}
     <button class="btn block" id="wl"></button>
     ${d.overview?`<h2>About</h2><p>${esc(d.overview)}</p>`:''}${d.credits?.cast?.length?`<p class="soft">With ${esc(d.credits.cast.slice(0,5).map(c=>c.name).join(', '))}</p>`:''}
+    <div id="series"></div>
     ${other.length?`<h2>Also streaming on</h2>${other.map(([c,n])=>`<p><strong>${esc(country(c))}:</strong> <span class="soft">${esc(n.join(', '))}</span></p>`).join('')}`:''}`;
     app.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>{   // switch that place off for good
       const s=f.find(x=>x.id===b.dataset.hide), g=groups().find(x=>x.key===gkey(s)), before=copy(g.entries), li=b.closest('li'), was=[...li.childNodes];
@@ -447,6 +464,7 @@ async function title(type,id){
       u.onclick=()=>{ S.services=S.services.filter(x=>gkey(x)!==g.key).concat(before); feed=null; save(); li.replaceChildren(...was); }; });
     const wl=$('#wl'), lab=()=>wl.textContent=saved()?'Remove from watchlist':'Add to watchlist'; lab();
     wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===t.id)):[{...t,added:Date.now()},...S.watchlist]; save(); lab(); };
+    if(d.belongs_to_collection) series(d.belongs_to_collection.id,t.id,all,me);
     if(type==='tv'&&f.length){            // different services often have different seasons
       const ns=(d.seasons||[]).map(s=>s.season_number).filter(n=>n>0); if(ns.length<2) return;
       const per=await Promise.all(ns.map(n=>once(`se/${id}/${n}`,()=>api(`/tv/${id}/season/${n}/watch/providers`)).then(r=>({n,f:found(r.results||{},f)})).catch(()=>null)));
@@ -541,7 +559,7 @@ function route(){
   else if(page==='browse') browse(fromTitle); else if(page==='watchlist') watchlist(); else if(page==='services') services(); else search();
   const y=fromTitle&&scrolls[h]||0; scrollTo(0,0); if(y) setTimeout(()=>scrollTo(0,y),80);
 }
-document.addEventListener('click',e=>{ const l=e.target.closest('.titles a'); if(l) scrolls[location.hash||'#/search']=scrollY; });
+document.addEventListener('click',e=>{ const l=e.target.closest('.titles a'); if(!l||!l.hash) return; scrolls[location.hash||'#/search']=scrollY; delete scrolls[l.hash]; });
 addEventListener('hashchange',route);
 if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 route();
