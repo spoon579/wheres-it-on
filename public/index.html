@@ -168,14 +168,14 @@ function adopt(items){                   // the server's copy, plus anything not
   S.base=asText(m);
   return was!==JSON.stringify([S.services,S.watchlist]);
 }
-async function sync(){
+async function sync(quiet){
   if(syncing){ syncAgain=true; return syncing; }
   clearTimeout(pushTimer);
   return syncing=(async()=>{
     const sent=copy(S.dirty), body=JSON.stringify({user:S.user||'',changes:sent});
     try{
       const r=await fetch(new URL('api/me/sync',location.origin+location.pathname),{method:'POST',body,redirect:'manual',keepalive:body.length<60000,headers:{'content-type':'application/json'}});
-      if(r.type==='opaqueredirect'){ syncNote='Your sign-in has expired. Reload the page to sync.'; if(document.visibilityState==='visible') signIn(); return; }
+      if(r.type==='opaqueredirect'){ syncNote='Your sign-in has expired. Reload the page to sync.'; if(!quiet&&document.visibilityState==='visible') signIn(); return; }
       const d=await r.json().catch(()=>({}));
       if(!r.ok) throw Error(d.error||'Syncing failed ('+r.status+'). It will try again.');
       if(S.user&&S.user!==d.user) S.dirty={};   // someone else has signed in on this device
@@ -186,7 +186,8 @@ async function sync(){
     finally{ syncing=null; showSync(); if(syncAgain){ syncAgain=false; sync(); } }
   })();
 }
-function showSync(){ const el=document.getElementById('sync'); if(!el) return;
+function showSync(){ const w=document.getElementById('unsynced'); if(w){ w.hidden=!syncNote; w.textContent=syncNote; }
+  const el=document.getElementById('sync'); if(!el) return;
   el.className=syncNote?'warn':'soft'; el.textContent=syncNote||(S.user?'Synced as '+S.user+'. Your services and watchlist follow you to any device where you sign in.':'Syncing…'); }
 function refresh(){                      // redraw with synced data, unless that would interrupt something
   const f=document.activeElement; if(f&&/^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) return;
@@ -195,6 +196,11 @@ function refresh(){                      // redraw with synced data, unless that
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'||Object.keys(S.dirty).length) sync(); });
 addEventListener('online',()=>sync());
+// Pick up changes from other devices while this one stays open.
+let lastLook=0;
+const look=gap=>{ if(document.visibilityState==='visible'&&Date.now()-lastLook>gap){ lastLook=Date.now(); sync(true); } };
+addEventListener('focus',()=>look(2000));
+setInterval(()=>look(14000),15000);
 const B={type:'movie',genre:'',sort:'popularity.desc',svc:''};   // browse filters
 let query='';
 
@@ -404,7 +410,8 @@ function browse(keep){
 
 async function watchlist(){
   const me=++run;
-  app.innerHTML=`<h1>Watchlist</h1>${S.watchlist.length?`${panel(scopeHTML())}<div id="out"><p class="soft" style="margin-top:16px">Checking where everything is…</p></div>`:'<p>Nothing saved yet. Find something in <a href="#/search">Search</a> and choose “Add to watchlist”. This page then shows where each title is right now.</p>'}`;
+  app.innerHTML=`<h1>Watchlist</h1><p id="unsynced" class="warn" hidden></p>${S.watchlist.length?`${panel(scopeHTML())}<div id="out"><p class="soft" style="margin-top:16px">Checking where everything is…</p></div>`:'<p>Nothing saved yet. Find something in <a href="#/search">Search</a> and choose “Add to watchlist”. This page then shows where each title is right now.</p>'}`;
+  showSync(); look(2000);
   if(!S.watchlist.length) return;
   panelNow();
   onSeg($('.filters'),(g,v)=>{ S[g]=v; save(); watchlist(); });
@@ -503,7 +510,7 @@ function services(note){
   <h2>Backup</h2><p class="soft">Copy your services and watchlist as text, to keep a spare or give someone a starting point.</p>
   <div class="row"><button class="btn" id="cp">Copy backup</button><button class="btn" id="rs">Restore backup</button></div><div id="bk" aria-live="polite" style="margin-top:12px"></div>
   <p class="note">Streaming availability data is from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
-  showSync();
+  showSync(); look(2000);
   // redraw in place, keeping the scroll position and the control that was used
   const redraw=(sel,note)=>{ const y=scrollY; services(note); scrollTo(0,y); const el=sel&&$(sel); if(el) el.focus({preventScroll:true}); };
   const done=(sel,note)=>{ feed=null; save(); redraw(sel,note); };
