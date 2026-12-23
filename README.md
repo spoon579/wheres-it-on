@@ -1,4 +1,4 @@
-# Where's it on?
+# Where's It On?
 
 A phone web app for the family. Search for a movie or show and see which
 streaming service has it, and whether it needs the VPN (and for which country).

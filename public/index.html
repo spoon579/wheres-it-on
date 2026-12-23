@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Where's it on?</title>
+<title>Where's It On?</title>
 <meta name="theme-color" content="#12343a">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Where's it on?">
+<meta name="apple-mobile-web-app-title" content="Where's It On?">
 <style>
 @font-face{font-family:Gabarito;src:url(gabarito.woff2) format("woff2");font-weight:400 900}
 :root{--bg:#12343a;--raise:#1b454c;--line:#2d5a61;--text:#eef4ee;--soft:#a9c4c3;--home:#f7d26a;--vpn:#f3aecb;--ink:#12292d;--bad:#ffb59e}
@@ -258,7 +258,7 @@ const errHTML=e=>`<p class="warn" role="alert">${esc(e.message)}</p>`;
 
 /* ---------- screens ---------- */
 function search(){
-  app.innerHTML=`<h1>Where's it on?</h1><label class="sr" for="q">Movie or show</label><input id="q" type="search" placeholder="Movie or show" autocomplete="off" enterkeyhint="search" value="${esc(query)}">
+  app.innerHTML=`<h1>Where's It On?</h1><label class="sr" for="q">Movie or show</label><input id="q" type="search" placeholder="Movie or show" autocomplete="off" enterkeyhint="search" value="${esc(query)}">
   <div class="filters">${scopeHTML()}</div><div id="out"></div>`;
   const out=$('#out'); let timer;
   const go=async()=>{ const me=++run; 
