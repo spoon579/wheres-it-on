@@ -70,12 +70,20 @@ ul{list-style:none;margin:0;padding:0}
 .routes li{margin-bottom:8px}
 .routes a{display:block;padding:13px 14px;border-radius:6px;border:1.5px solid var(--c);color:var(--c);text-decoration:none}
 .routes a.have{background:var(--c);color:var(--ink)}
+.hide{color:var(--soft);font-size:15px;text-decoration:underline;min-height:44px;padding:4px 0}
 .routes b{font-size:20px;line-height:1.2;font-weight:700;display:block}
-.services li{display:grid;grid-template-columns:1fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.services li{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:16px 0;border-bottom:1px solid var(--line)}
 .services .seg button{min-height:44px}
+.services p{margin:0;font-size:15px}
+.places{display:flex;flex-wrap:wrap;gap:8px}
+.places button,.places select{min-height:44px;width:auto;padding:0 11px;border-radius:4px;font-size:15px;border:1.5px solid var(--line);color:var(--soft);background:none}
+.places select{max-width:84px;padding:0 6px;background:var(--bg)}
+.places button[aria-pressed=true]{border-color:var(--c);color:var(--c);font-weight:600}
+.places button[aria-pressed=true]::before{content:"✓ "}
+.ads{display:flex;align-items:center;gap:10px;min-height:44px}
+.ads input{width:22px;height:22px;accent-color:var(--home);margin:0}
 .services .t{display:flex;justify-content:space-between;gap:12px;font-size:18px;font-weight:600}
 .services .t button{color:var(--soft);font-size:15px;font-weight:400;text-decoration:underline;padding:4px 0}
-@media(min-width:600px){.services li{grid-template-columns:1fr 300px;align-items:center}}
 .warn{color:var(--bad)}
 .note{font-size:14px;color:var(--soft);margin-top:36px}
 .pick{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:6px;margin-top:8px}
@@ -101,12 +109,14 @@ const RULES = {
   youtube:/^youtube( premium| free)?$/i, iplayer:/^bbc iplayer$/i,
   netflix:/^netflix( kids| (standard|basic))?( with ads)?$/i, stan:/^stan\.?$/i,
   hbo:/^(hbo )?max$/i, apple:/^apple tv ?(\+|plus)?$/i };
+// Services sold with and without ads, and how the ads version is named.
+const ADS = {netflix:/with ads$/i, prime:/with ads$/i};
+const USUAL = [HOME,'GB','US'];           // places always offered for a service
 const DEFAULTS = [
   ['iview','ABC iview','AU','have'],['disney','Disney+','AU','have'],['prime','Prime Video','AU','have'],
   ['sbs','SBS On Demand','AU','have'],['youtube','YouTube Premium','AU','have'],
   ['apple','Apple TV','AU','want'],['hbo','HBO Max','AU','want'],['netflix','Netflix','AU','want'],['stan','Stan','AU','want'],
-  ['iplayer','BBC iPlayer','GB','have'],['netflix','Netflix','GB','off'],
-  ['youtube','YouTube Premium','US','have'],['netflix','Netflix','US','off'],
+  ['iplayer','BBC iPlayer','GB','have'],['youtube','YouTube Premium','US','have'],
 ].map(([rule,name,country,status])=>({id:rule+'-'+country,rule,name,country,status}));
 
 /* ---------- storage ---------- */
@@ -124,7 +134,7 @@ function save(){ track(); store(); if(Object.keys(S.dirty).length){ clearTimeout
 let pushTimer, syncing=null, syncAgain=false, syncNote='', lastT=0;
 const keyed=(sv,wl)=>Object.fromEntries([...sv.map(s=>['s/'+s.id,s]),...wl.map(t=>[`w/${t.type}/${t.id}`,t])]);
 const asText=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,JSON.stringify(v)]));
-const okService=s=>!!s&&/^[\w-]{1,40}$/.test(s.id)&&typeof s.name==='string'&&/^[A-Z]{2}$/.test(s.country)&&['have','want','off'].includes(s.status)&&(s.rule?Object.hasOwn(RULES,s.rule):Number.isInteger(s.provider));
+const okService=s=>!!s&&/^[\w-]{1,40}$/.test(s.id)&&typeof s.name==='string'&&/^[A-Z]{2}$/.test(s.country)&&['have','want','off'].includes(s.status)&&(s.rule?Object.hasOwn(RULES,s.rule):Number.isInteger(s.provider))&&(s.ads===undefined||typeof s.ads==='boolean');
 const okTitle=t=>!!t&&/^(movie|tv)$/.test(t.type)&&Number.isInteger(t.id)&&typeof t.title==='string';
 function track(first){
   const cur=keyed(S.services,S.watchlist), t=first?1:(lastT=Math.max(Date.now(),lastT+1));
@@ -213,24 +223,54 @@ function once(k,fn,mins=360){            // short-lived cache, failures are not 
   const h=memo.get(k); if(h&&Date.now()-h.t<mins*6e4) return h.p;
   const p=fn(); memo.set(k,{t:Date.now(),p}); p.catch(()=>memo.delete(k)); return p;
 }
-const offers=t=>once(`p/${t.type}/${t.id}`,()=>api(`/${t.type}/${t.id}/watch/providers`).then(r=>r.results||{}));
+const offers=async t=>{ const [o]=await Promise.all([once(`p/${t.type}/${t.id}`,()=>api(`/${t.type}/${t.id}/watch/providers`).then(r=>r.results||{})),adLists()]); return o; };
+// To tell "not on the ads plan" from "this country has no ads plan", those countries' service lists are needed.
+const adLists=()=>Promise.all([...new Set(inUse().filter(s=>ADS[s.rule]).map(s=>s.country))].map(c=>providerList(c).catch(()=>{})));
+const lists={};                           // country -> its services, once loaded
 const providerList=c=>once('l/'+c,async()=>{
   const [m,t]=await Promise.all(['movie','tv'].map(x=>api('/watch/providers/'+x,{watch_region:c})));
   const all=new Map([...m.results,...t.results].map(p=>[p.provider_id,p.provider_name]));
-  return [...all].map(([id,name])=>({id,name})).sort(byName);
+  return lists[c]=[...all].map(([id,name])=>({id,name})).sort(byName);
 });
 
 /* ---------- matching ---------- */
 const matches=(s,id,name)=>s.rule?RULES[s.rule].test(name.trim()):s.provider===id;
 const included=o=>[...(o?.flatrate||[]),...(o?.free||[]),...(o?.ads||[])];   // never rent/buy
 const rank=s=>(s.status==='have'?0:2)+(s.country===HOME?0:1);
-function live(){                          // services that count under the current filters
-  return S.services.filter(s=>(s.status==='have'||(s.status==='want'&&S.scope==='all'))
-    &&(S.via==='any'||s.country===S.via)).sort((a,b)=>rank(a)-rank(b)||byName(a,b));
+/* S.services has one entry per service per place. On screen, a service is one group with
+   one status, and its places are its entries. An entry left "off" while others are on
+   (from before places existed) counts as a place that isn't selected. */
+const gkey=s=>s.rule||'p'+s.provider, LEVEL={off:0,want:1,have:2};
+function groups(){
+  const m=new Map();
+  for(const s of S.services){ const k=gkey(s); if(!m.has(k)) m.set(k,{key:k,name:s.name,rule:s.rule,provider:s.provider,status:'off',entries:[]});
+    const g=m.get(k); g.entries.push(s); if(LEVEL[s.status]>LEVEL[g.status]) g.status=s.status; }
+  for(const g of m.values()){ g.on=g.status==='off'?g.entries:g.entries.filter(s=>s.status!=='off'); g.ads=!!ADS[g.rule]&&g.on.some(s=>s.ads); }
+  return [...m.values()].sort(byName);
 }
-const found=(o,list)=>list.filter(s=>included(o[s.country]).some(p=>matches(s,p.provider_id,p.provider_name)));
+const inUse=()=>groups().filter(g=>g.status!=='off').flatMap(g=>g.on.map(s=>({...s,status:g.status,ads:g.ads})));
+function setGroup(g,status,ads){
+  S.services=S.services.filter(s=>gkey(s)!==g.key||g.on.includes(s));
+  g.on.forEach(s=>{ s.status=status; if(ads) s.ads=true; else delete s.ads; });
+}
+function addPlace(g,c){
+  S.services=S.services.filter(s=>!(gkey(s)===g.key&&s.country===c));
+  const s={id:g.key+'-'+c,...(g.rule?{rule:g.rule}:{provider:g.provider}),name:g.name,country:c,status:g.status}; if(g.ads) s.ads=true;
+  S.services.push(s);
+}
+function live(){                          // what counts under the current filters
+  return inUse().filter(s=>(s.status==='have'||S.scope==='all')&&(S.via==='any'||s.country===S.via)).sort((a,b)=>rank(a)-rank(b)||byName(a,b));
+}
+const adsHere=s=>!!ADS[s.rule]&&(lists[s.country]||[]).some(p=>matches(s,p.id,p.name)&&ADS[s.rule].test(p.name.trim()));
+// '' = not there, 'all' = on every plan, 'full' = only on plans without ads
+function plan(o,s){
+  const names=included(o[s.country]).filter(p=>matches(s,p.provider_id,p.provider_name)).map(p=>p.provider_name.trim());
+  return !names.length?'':!adsHere(s)||names.some(n=>ADS[s.rule].test(n))?'all':'full';
+}
+const found=(o,list)=>list.map(s=>({...s,plan:plan(o,s)})).filter(s=>s.plan==='all'||(s.plan==='full'&&!(s.status==='have'&&s.ads)));
+const label=s=>s.name+(s.plan==='full'&&s.status==='want'?' (ad-free only)':'');
 const cls=s=>(s.country===HOME?'c-home':'c-vpn')+(s.status==='have'?' have':'');
-const tag=s=>`<span class="tag ${cls(s)}"><span>${esc(s.name)}</span>${s.country===HOME?'':`<span class="via">${esc(country(s.country))} VPN</span>`}</span>`;
+const tag=s=>`<span class="tag ${cls(s)}"><span>${esc(label(s))}</span>${s.country===HOME?'':`<span class="via">${esc(country(s.country))} VPN</span>`}</span>`;
 const legend=()=>`<div class="key"><span><i class="f c-home"></i>No VPN</span><span><i class="f c-vpn"></i>Needs VPN</span>${S.scope==='all'?'<span><i class="c-home"></i>Outline: not subscribed</span>':''}</div>`;
 
 /* ---------- shared pieces ---------- */
@@ -246,7 +286,7 @@ async function fillTags(li,t,list=live()){
 }
 const seg=(name,val,opts)=>`<div class="seg" role="group" data-seg="${name}">${opts.map(([v,l])=>`<button aria-pressed="${v===val}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
 function scopeHTML(){
-  const cs=[...new Set(S.services.filter(s=>s.status!=='off').map(s=>s.country))].filter(c=>c!==HOME);
+  const cs=[...new Set(inUse().map(s=>s.country))].filter(c=>c!==HOME);
   if(S.via!=='any'&&S.via!==HOME&&!cs.includes(S.via)) S.via='any';
   return `<div class="wide">${seg('scope',S.scope,[['have','Services I have'],['all','Plus interested']])}</div>
   <div class="wide">${seg('via',S.via,[['any','Any'],[HOME,'No VPN'],...cs.map(c=>[c,country(c)+' VPN'])])}</div>`;
@@ -284,7 +324,7 @@ function makeFeed(list){
   const today=new Date().toLocaleDateString('en-CA'), seen=new Set();
   const srcs=[...new Set(list.map(s=>s.country))].map(c=>({c,buf:[],page:0,end:false}));
   const refill=async s=>{ while(!s.buf.length&&!s.end){
-      if(!s.ids){ const pl=await providerList(s.c); s.ids=pl.filter(p=>list.some(x=>x.country===s.c&&matches(x,p.id,p.name))).map(p=>p.id); }
+      if(!s.ids){ const pl=await providerList(s.c); s.ids=pl.filter(p=>list.some(x=>x.country===s.c&&matches(x,p.id,p.name)&&!(x.status==='have'&&x.ads&&adsHere(x)&&!ADS[x.rule].test(p.name.trim())))).map(p=>p.id); }
       if(!s.ids.length){ s.end=true; break; }
       const r=await api('/discover/'+type,{watch_region:s.c,with_watch_providers:s.ids.join('|'),with_watch_monetization_types:'flatrate|free|ads',
         with_genres:genre,sort_by:sort.startsWith('date')?date+'.desc':sort,page:++s.page,language:'en-AU',[date+'.lte']:today,'vote_count.gte':sort.startsWith('vote')?200:sort.startsWith('date')?5:''});
@@ -350,57 +390,99 @@ async function title(type,id){
   app.innerHTML='<button class="back" id="back">Back</button><div id="d"><p class="soft">Loading…</p></div>';
   $('#back').onclick=()=>cameFrom?history.back():location.hash='#/search';
   try{
-    const d=await once(`d/${type}/${id}`,()=>api(`/${type}/${id}`,{language:'en-AU',append_to_response:'credits,watch/providers'})); if(me!==run)return;
+    const d=await once(`d/${type}/${id}`,()=>api(`/${type}/${id}`,{language:'en-AU',append_to_response:'credits,watch/providers'})); await adLists(); if(me!==run)return;
     const t=slim({...d,media_type:type}), o=d['watch/providers']?.results||{};
-    const all=S.services.filter(s=>s.status!=='off').sort((a,b)=>rank(a)-rank(b)||byName(a,b)), f=found(o,all);
+    const all=inUse().sort((a,b)=>rank(a)-rank(b)||byName(a,b)), f=found(o,all), locked=all.filter(s=>plan(o,s)&&!f.some(x=>x.id===s.id));
     const saved=()=>S.watchlist.some(x=>x.type===type&&x.id===t.id);
     const cs=[...new Set([HOME,...all.map(s=>s.country)])];
-    const other=cs.map(c=>[c,[...new Set(included(o[c]).filter(p=>!f.some(s=>s.country===c&&matches(s,p.provider_id,p.provider_name))).map(p=>p.provider_name))]]).filter(x=>x[1].length);
+    const mine=groups();                  // your own services are shown above, or hidden there on purpose
+    const other=cs.map(c=>[c,[...new Set(included(o[c]).filter(p=>!mine.some(g=>(g.status!=='off'||c!==HOME)&&matches(g,p.provider_id,p.provider_name))).map(p=>p.provider_name))]]).filter(x=>x[1].length);
     const facts=[type==='tv'?'TV':'Movie',t.year,type==='tv'?(d.number_of_seasons?d.number_of_seasons+(d.number_of_seasons===1?' season':' seasons'):''):(d.runtime?d.runtime+' min':''),t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
     const link=s=>{ const l=o[s.country]?.link; return l&&/^https:/.test(l)?l:'https://www.themoviedb.org/'+type+'/'+t.id+'/watch?locale='+s.country; };
     $('#d').innerHTML=`<div class="head">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc(facts)}<br>${esc((d.genres||[]).map(g=>g.name).join(', '))}</p></div></div>
-    ${f.length?`<ul class="routes">${f.map(s=>`<li><a class="${cls(s)}" data-s="${esc(s.id)}" href="${esc(link(s))}" target="_blank" rel="noopener"><b>${esc(s.name)}</b>${s.country===HOME?'No VPN':'Set VPN to '+esc(country(s.country))}${s.status==='want'?', not subscribed':''}<span class="sea"></span></a></li>`).join('')}</ul>`
+    ${f.length?`<ul class="routes">${f.map(s=>`<li><a class="${cls(s)}" data-s="${esc(s.id)}" href="${esc(link(s))}" target="_blank" rel="noopener"><b>${esc(label(s))}</b>${s.country===HOME?'No VPN':'Set VPN to '+esc(country(s.country))}${s.status==='want'?', not subscribed':''}<span class="sea"></span></a>${s.country===HOME?'':`<button class="hide" data-hide="${esc(s.id)}">Hide ${esc(s.name)} ${esc(country(s.country))}, it doesn't work for me</button>`}</li>`).join('')}</ul>`
       :`<p><strong>Not on any of your services right now.</strong> ${saved()?'':'Add it to your watchlist to check again later.'}</p>`}
+    ${locked.map(s=>`<p class="soft">${esc(s.name)}${s.country===HOME?'':' '+esc(country(s.country))} has this, but not on the ads plan.</p>`).join('')}
     <button class="btn block" id="wl"></button>
     ${d.overview?`<h2>About</h2><p>${esc(d.overview)}</p>`:''}${d.credits?.cast?.length?`<p class="soft">With ${esc(d.credits.cast.slice(0,5).map(c=>c.name).join(', '))}</p>`:''}
     ${other.length?`<h2>Also streaming on</h2>${other.map(([c,n])=>`<p><strong>${esc(country(c))}:</strong> <span class="soft">${esc(n.join(', '))}</span></p>`).join('')}`:''}`;
+    app.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>{   // switch that place off for good
+      const s=f.find(x=>x.id===b.dataset.hide), g=groups().find(x=>x.key===gkey(s)), before=copy(g.entries), li=b.closest('li'), was=[...li.childNodes];
+      if(g.on.length===1) setGroup(g,'off',g.ads); else S.services=S.services.filter(x=>x.id!==s.id);
+      feed=null; save();
+      li.innerHTML=`<p class="soft">${esc(s.name)} ${esc(country(s.country))} is hidden for every title. You can turn it back on under Services. <button class="hide">Undo</button></p>`;
+      const u=$('button',li); u.focus({preventScroll:true});
+      u.onclick=()=>{ S.services=S.services.filter(x=>gkey(x)!==g.key).concat(before); feed=null; save(); li.replaceChildren(...was); }; });
     const wl=$('#wl'), lab=()=>wl.textContent=saved()?'Remove from watchlist':'Add to watchlist'; lab();
     wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===t.id)):[{...t,added:Date.now()},...S.watchlist]; save(); lab(); };
     if(type==='tv'&&f.length){            // different services often have different seasons
       const ns=(d.seasons||[]).map(s=>s.season_number).filter(n=>n>0); if(ns.length<2) return;
       const per=await Promise.all(ns.map(n=>once(`se/${id}/${n}`,()=>api(`/tv/${id}/season/${n}/watch/providers`)).then(r=>({n,f:found(r.results||{},f)})).catch(()=>null)));
       if(me!==run||per.includes(null)) return;
-      f.forEach(s=>{ const have=per.filter(p=>p.f.includes(s)).map(p=>p.n); const a=[...app.querySelectorAll('[data-s]')].find(x=>x.dataset.s===s.id);
+      f.forEach(s=>{ const have=per.filter(p=>p.f.some(x=>x.id===s.id)).map(p=>p.n); const a=[...app.querySelectorAll('[data-s]')].find(x=>x.dataset.s===s.id);
         if(have.length&&a) $('.sea',a).textContent=have.length===ns.length?'. All seasons':'. Season'+(have.length>1?'s ':' ')+ranges(have)+' of '+ns.length; });
     }
   }catch(e){ if(me===run) $('#d').innerHTML=errHTML(e); }
 }
 
-function services(){
-  const me=++run, cs=[...new Set(S.services.map(s=>s.country))].sort((a,b)=>(b===HOME)-(a===HOME)||country(a).localeCompare(country(b)));
+let regions=null;
+function services(note){
+  const me=++run, gs=groups(), sorted=cs=>[...new Set(cs)].sort((a,b)=>(b===HOME)-(a===HOME)||country(a).localeCompare(country(b)));
+  const listed=(g,c)=>!lists[c]||lists[c].some(p=>matches(g,p.id,p.name)), place=c=>c===HOME?'Local':country(c)+' VPN';
+  const row=g=>{
+    const on=g.on.map(s=>s.country), shown=sorted([...on,...USUAL.filter(c=>listed(g,c))]), gone=on.filter(c=>!listed(g,c));
+    const plans=g.status==='have'&&ADS[g.rule]&&g.on.some(adsHere);
+    return `<li data-g="${esc(g.key)}"><div class="t"><span>${esc(g.name)}</span><button data-rm aria-label="Remove ${esc(g.name)}">Remove</button></div>
+    ${seg(g.key,g.status,[['have','Have'],['want','Interested'],['off','Off']])}
+    ${g.status==='off'?'':`<div class="places" role="group" aria-label="Where you watch ${esc(g.name)}">${shown.map(c=>`<button class="${c===HOME?'c-home':'c-vpn'}" data-c="${c}" aria-pressed="${on.includes(c)}">${esc(place(c))}</button>`).join('')}
+      ${regions?`<select data-add aria-label="Add a country for ${esc(g.name)}"><option value="">Other</option>${regions.filter(r=>!shown.includes(r.c)).map(r=>`<option value="${esc(r.c)}">${esc(r.name)}</option>`).join('')}</select>`:''}</div>
+    ${plans?`<label class="ads"><input type="checkbox" data-ads${g.ads?' checked':''}> My plan has ads</label>`:''}
+    ${gone.length?`<p class="warn">TMDB has no ${esc(gone.map(country).join(' or '))} listings for ${esc(g.name)}, so it won't appear in results there.</p>`:''}`}
+    ${note&&note.key===g.key?`<p class="warn" role="alert">${esc(note.text)}</p>`:''}</li>`; };
   app.innerHTML=`<h1>Services</h1><p id="sync" aria-live="polite"></p>${saveFailed?'<p class="warn">This browser is blocking storage, so changes will be lost when you close it.</p>':''}
-  ${cs.map(c=>`<h2>${c===HOME?'No VPN':'VPN to '+esc(country(c))}</h2><p class="warn" data-warn="${c}" hidden></p><ul class="services">${S.services.filter(s=>s.country===c).sort(byName).map(s=>`<li data-id="${esc(s.id)}"><div class="t"><span>${esc(s.name)}</span><button data-rm aria-label="Remove ${esc(s.name)}">Remove</button></div>${seg(s.id,s.status,[['have','Have'],['want','Interested'],['off','Off']])}</li>`).join('')}</ul>`).join('')}
-  <h2>Add a service</h2><p class="soft">Any service in any country, including ones you already use elsewhere.</p>
-  <select id="ac" aria-label="Country"><option value="">Choose a country</option></select><div id="ap"></div>
+  <p class="soft">For each service, choose whether you have it and where you watch it from. Local needs no VPN.</p>
+  <ul class="services">${gs.map(row).join('')}</ul>
+  <h2>Add a service</h2><p class="soft">Any service in any country.</p>
+  <select id="ac" aria-label="Country"><option value="">Choose a country</option>${(regions||[]).map(r=>`<option value="${esc(r.c)}">${esc(r.name)}</option>`).join('')}</select><div id="ap"></div>
   <h2>Backup</h2><p class="soft">Copy your services and watchlist as text, to keep a spare or give someone a starting point.</p>
   <div class="row"><button class="btn" id="cp">Copy backup</button><button class="btn" id="rs">Restore backup</button></div><div id="bk" aria-live="polite" style="margin-top:12px"></div>
   <p class="note">Streaming availability data is from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
   showSync();
-  app.querySelectorAll('.services').forEach(ul=>{ onSeg(ul,(id,v)=>{ S.services.find(s=>s.id===id).status=v; feed=null; save(); });
-    ul.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{ const li=b.closest('li'), gone=S.services.find(s=>s.id===li.dataset.id);
-      S.services=S.services.filter(s=>s!==gone); feed=null; save(); $('#ac').value=''; $('#ap').innerHTML='';
-      li.innerHTML=`<div class="t"><span class="soft">${esc(gone.name)} removed</span><button>Undo</button></div>`; const u=$('button',li); u.focus({preventScroll:true});
-      u.onclick=()=>{ if(!S.services.some(s=>s.id===gone.id)) S.services.push(gone); feed=null; save(); const y=scrollY; services(); scrollTo(0,y); }; })); });
-  cs.forEach(async c=>{ try{ const pl=await providerList(c); if(me!==run)return; const miss=S.services.filter(s=>s.country===c&&!pl.some(p=>matches(s,p.id,p.name)));
-    const w=$(`[data-warn="${c}"]`); if(miss.length&&w){ w.hidden=false; w.textContent=`TMDB has no ${country(c)} listings for ${miss.map(s=>s.name).join(', ')}, so it won't appear in results.`; } }catch(e){} });
-  once('regions',()=>api('/watch/providers/regions',{language:'en-AU'})).then(r=>{ if(me!==run)return; $('#ac').insertAdjacentHTML('beforeend',r.results.map(x=>({c:x.iso_3166_1,name:country(x.iso_3166_1)})).sort(byName).map(x=>`<option value="${esc(x.c)}">${esc(x.name)}</option>`).join('')); }).catch(e=>{ if(me===run) $('#ap').innerHTML=errHTML(e); });
+  // redraw in place, keeping the scroll position and the control that was used
+  const redraw=(sel,note)=>{ const y=scrollY; services(note); scrollTo(0,y); const el=sel&&$(sel); if(el) el.focus({preventScroll:true}); };
+  const done=(sel,note)=>{ feed=null; save(); redraw(sel,note); };
+  app.querySelectorAll('[data-g]').forEach(li=>{
+    const key=li.dataset.g, at=`[data-g="${key}"] `;
+    const now=()=>groups().find(x=>x.key===key);   // looked up on each tap, because a sync can replace the data
+    li.onclick=e=>{ const b=e.target.closest('button'), g=now(); if(!b||!g) return;
+      if(b.dataset.v){ setGroup(g,b.dataset.v,g.ads); done(at+`[data-v=${b.dataset.v}]`); }
+      else if(b.dataset.c){ const c=b.dataset.c, sel=at+`[data-c=${c}]`;
+        if(!g.on.some(s=>s.country===c)) addPlace(g,c);
+        else if(g.on.length===1) return redraw(sel,{key:g.key,text:'It needs at least one place. To stop using it, choose Off or Remove.'});
+        else S.services=S.services.filter(s=>!(gkey(s)===g.key&&s.country===c));
+        done(sel); }
+      else if('rm' in b.dataset){
+        S.services=S.services.filter(s=>gkey(s)!==g.key); feed=null; save(); $('#ac').value=''; $('#ap').innerHTML='';
+        li.innerHTML=`<div class="t"><span class="soft">${esc(g.name)} removed</span><button>Undo</button></div>`; const u=$('button',li); u.focus({preventScroll:true});
+        li.onclick=ev=>{ if(!ev.target.closest('button')) return; if(!S.services.some(s=>gkey(s)===g.key)) S.services.push(...g.entries); done(at+'[data-rm]'); }; } };
+    li.onchange=async e=>{ const el=e.target, g=now(); if(!g) return;
+      if('ads' in el.dataset){ setGroup(g,g.status,el.checked); done(at+'[data-ads]'); }
+      else if('add' in el.dataset&&el.value){ const c=el.value; el.disabled=true; let msg='';
+        try{ if(!(await providerList(c)).some(p=>matches(g,p.id,p.name))) msg=`TMDB doesn't list ${g.name} in ${country(c)}.`; }catch(x){ msg=x.message; }
+        if(me!==run) return; if(msg) return redraw(at+'[data-add]',{key:g.key,text:msg}); addPlace(now()||g,c); done(at+`[data-c=${c}]`); } };
+  });
+  const need=[...new Set([...USUAL,...S.services.map(s=>s.country)])].filter(c=>!lists[c]);
+  if(need.length||!regions) Promise.all([...need.map(c=>providerList(c).catch(()=>{})),
+    once('regions',()=>api('/watch/providers/regions',{language:'en-AU'})).then(r=>{ regions=r.results.map(x=>({c:x.iso_3166_1,name:country(x.iso_3166_1)})).sort(byName); })
+  ]).then(()=>{ if(me===run&&!$('#ap input,#bk textarea')) redraw(); }).catch(e=>{ if(me===run) $('#ap').innerHTML=errHTML(e); });
   $('#ac').onchange=async e=>{ const c=e.target.value, ap=$('#ap'); if(!c){ ap.innerHTML=''; return; } ap.innerHTML='<p class="soft">Loading…</p>';
-    try{ const pl=(await providerList(c)).filter(p=>!S.services.some(s=>s.country===c&&matches(s,p.id,p.name))); if(me!==run||$('#ac').value!==c)return;
+    try{ const pl=(await providerList(c)).filter(p=>!groups().some(g=>g.on.some(s=>s.country===c&&matches(s,p.id,p.name)))); if(me!==run||$('#ac').value!==c)return;
       ap.innerHTML='<label class="f" for="pf">Service name</label><input id="pf" type="text" placeholder="Type to filter" autocomplete="off"><div class="pick"></div>';
       const draw=()=>{ const q=$('#pf').value.toLowerCase(), m=pl.filter(p=>p.name.toLowerCase().includes(q)); $('.pick').innerHTML=m.map(p=>`<button data-p="${p.id}">${esc(p.name)}</button>`).join('')||'<p style="padding:12px;margin:0">No service by that name in this country.</p>'; };
       draw(); $('#pf').oninput=draw;
-      $('.pick').onclick=ev=>{ const b=ev.target.closest('[data-p]'); if(!b)return; const p=pl.find(x=>x.id===+b.dataset.p); const rule=Object.keys(RULES).find(r=>RULES[r].test(p.name.trim())), id=(rule||'p'+p.id)+'-'+c;
-        S.services.push(rule?{id,rule,name:DEFAULTS.find(d=>d.rule===rule).name,country:c,status:'have'}:{id,provider:p.id,name:p.name,country:c,status:'have'}); feed=null; save(); services(); const li=[...app.querySelectorAll('li')].find(l=>l.dataset.id===id); li&&li.scrollIntoView({block:'center'}); };
+      $('.pick').onclick=ev=>{ const b=ev.target.closest('[data-p]'); if(!b)return; const p=pl.find(x=>x.id===+b.dataset.p); const rule=Object.keys(RULES).find(r=>RULES[r].test(p.name.trim())), key=rule||'p'+p.id;
+        const g=groups().find(x=>x.key===key)||{key,rule,provider:p.id,name:rule?DEFAULTS.find(d=>d.rule===rule).name:p.name,status:'have'};
+        addPlace(g,c); feed=null; save(); services(); const li=[...app.querySelectorAll('[data-g]')].find(l=>l.dataset.g===key); li&&li.scrollIntoView({block:'center'}); };
     }catch(x){ ap.innerHTML=errHTML(x); } };
   $('#cp').onclick=async()=>{ const txt=JSON.stringify({services:S.services,watchlist:S.watchlist});
     try{ await navigator.clipboard.writeText(txt); $('#bk').textContent='Backup copied. Paste it into a note to keep it.'; }catch(e){ $('#bk').innerHTML='<p>Select and copy this text:</p><textarea rows="5" readonly></textarea>'; $('#bk textarea').value=txt; } };

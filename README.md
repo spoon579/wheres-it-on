@@ -5,7 +5,10 @@ streaming service has it, and whether it needs the VPN (and for which country).
 
 - **Search / Browse**: no-VPN services are listed first.
 - **Watchlist**: saved titles grouped by where you can watch them now.
-- **Services**: mark each one Have, Interested or Off, or add any service in any country.
+- **Services**: mark each one Have, Interested or Off, and choose the places you
+  watch it from (Local, UK VPN, US VPN or any other country). A place that's
+  switched off is hidden everywhere. Netflix and Prime Video can be set to a plan
+  with ads, which leaves out titles that plan doesn't include.
 
 Services and watchlists belong to the signed-in person and sync between their
 devices. Changes made offline are kept and sent later. For each item, the latest
