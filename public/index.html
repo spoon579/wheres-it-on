@@ -46,6 +46,8 @@ select{padding-right:4px}
 ul{list-style:none;margin:0;padding:0}
 .titles li{border-bottom:1px solid var(--line)}
 .titles a{display:grid;grid-template-columns:68px 1fr;gap:14px;padding:14px 0;color:inherit;text-decoration:none;align-items:start}
+.titles.only li:not([data-fit=yes]){display:none}
+#hid{margin:16px 0}
 .poster{width:68px;aspect-ratio:2/3;object-fit:cover;background:var(--raise);border-radius:3px;display:block}
 .name{font-size:19px;line-height:1.2;font-weight:600;overflow-wrap:anywhere}
 .meta{color:var(--soft);font-size:15px;margin:2px 0 8px}
@@ -301,20 +303,28 @@ const errHTML=e=>`<p class="warn" role="alert">${esc(e.message)}</p>`;
 /* ---------- screens ---------- */
 function search(){
   app.innerHTML=`<h1>Where's It On?</h1><label class="sr" for="q">Movie or show</label><input id="q" type="search" placeholder="Movie or show" autocomplete="off" enterkeyhint="search" value="${esc(query)}">
-  <div class="filters">${scopeHTML()}</div><div id="out"></div>`;
+  <div class="filters">${scopeHTML()}<label class="ads wide"><input type="checkbox" id="only"${S.only?' checked':''}> Hide titles that aren't on these services</label></div><div id="out"></div>`;
   const out=$('#out'); let timer;
+  const only=()=>{                       // apply the "hide" tick box to what's on screen
+    const ul=$('.titles',out), p=$('#hid'); if(!ul) return; ul.classList.toggle('only',!!S.only);
+    const all=[...ul.children], n=all.filter(li=>li.dataset.fit==='no').length;
+    p.textContent=!S.only?'':all.some(li=>li.dataset.fit==='wait')?'Checking your services…':n===all.length?`${n===1?'The only title found isn\'t':'None of the '+n+' titles found are'} on these services. Untick the box above to see them.`:n?n+(n===1?' title':' titles')+' hidden.':'';
+  };
   const go=async()=>{ const me=++run; 
     if(!query){ out.innerHTML=legend(); return; }
     try{ const r=await once('s/'+query,()=>api('/search/multi',{query,language:'en-AU'}),30); if(me!==run)return;
       const ts=r.results.filter(x=>x.media_type==='movie'||x.media_type==='tv').map(slim);
       if(!ts.length){ out.innerHTML=`<p style="margin-top:20px">Nothing found for “${esc(query)}”. Check the spelling, or try fewer words.</p>`; return; }
-      out.innerHTML=legend()+`<ul class="titles">${ts.map(rowHTML).join('')}</ul>`;
-      const lis=out.querySelectorAll('li'); ts.forEach((t,i)=>fillTags(lis[i],t));
+      out.innerHTML=legend()+`<ul class="titles">${ts.map(rowHTML).join('')}</ul><p id="hid" class="soft" aria-live="polite"></p>`;
+      const lis=[...out.querySelectorAll('li')]; lis.forEach(li=>li.dataset.fit='wait'); only();
+      await Promise.all(ts.map(async(t,i)=>{ const f=await fillTags(lis[i],t); lis[i].dataset.fit=f&&!f.length?'no':'yes'; }));   // if a check failed, keep the title
+      if(me===run) only();
     }catch(e){ if(me===run) out.innerHTML=errHTML(e); } };
   const q=$('#q');
   q.oninput=()=>{ query=q.value.trim(); clearTimeout(timer); timer=setTimeout(()=>{ if(app.contains(q)) go(); },300); };
   q.onkeydown=e=>{ if(e.key==='Enter') q.blur(); };
   onSeg($('.filters'),(g,v)=>{ S[g]=v; save(); go(); });
+  $('#only').onchange=e=>{ S.only=e.target.checked; save(); only(); };
   go(); if(!query&&matchMedia('(hover:hover)').matches) q.focus();
 }
 
