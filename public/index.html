@@ -36,7 +36,14 @@ input[type=search],input[type=text],input[type=password],select,textarea{width:1
 input::placeholder{color:var(--soft)}
 input[type=search]{font-size:20px;min-height:56px}
 select{padding-right:4px}
-.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 4px}
+.opts{margin:12px 0 4px;border:1px solid var(--line);border-radius:6px}
+.opts summary{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:12px;padding:10px 14px;min-height:48px;cursor:pointer;list-style:none;border-radius:6px}
+.opts summary::-webkit-details-marker{display:none}
+.opts summary::after{content:"";width:9px;height:9px;margin-right:4px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);grid-column:2;grid-row:1/3}
+.opts[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.opts summary span{grid-column:1}
+.opts .now{color:var(--soft);font-size:15px;line-height:1.3}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 12px 12px}
 .seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .seg button{flex:1;min-height:46px;padding:0 8px;text-align:center;color:var(--soft);white-space:nowrap}
 .seg button+button{border-left:1px solid var(--line)}
@@ -295,6 +302,13 @@ function scopeHTML(){
   return `<div class="wide">${seg('scope',S.scope,[['have','Services I have'],['all','Plus interested']])}</div>
   <div class="wide">${seg('via',S.via,[['any','Any'],[HOME,'No VPN'],...cs.map(c=>[c,country(c)+' VPN'])])}</div>`;
 }
+/* The collapsible panel. Its heading lists what's switched on, so a closed panel hides nothing. */
+const panel=inner=>`<details class="opts"${S.open?' open':''}><summary><span>Filters and options</span><span class="now"></span></summary><div class="filters">${inner}</div></details>`;
+function panelNow(...extra){
+  const on=[S.scope==='have'?'Services I have':'Plus interested', S.via==='any'?'':S.via===HOME?'No VPN':country(S.via)+' VPN', ...extra].filter(Boolean);
+  const el=$('.opts .now'); if(el) el.textContent=on.join(', ');
+  const d=$('.opts'); if(d) d.ontoggle=()=>{ if(S.open!==d.open){ S.open=d.open; store(); } };
+}
 function onSeg(root,fn){ root.onclick=e=>{ const b=e.target.closest('[data-seg] button'); if(!b)return;
   const g=b.parentNode.dataset.seg,v=b.dataset.v; [...b.parentNode.children].forEach(x=>x.setAttribute('aria-pressed',x===b)); fn(g,v); }; }
 let run=0;                                // bumping this abandons work from older screens
@@ -303,14 +317,15 @@ const errHTML=e=>`<p class="warn" role="alert">${esc(e.message)}</p>`;
 /* ---------- screens ---------- */
 function search(){
   app.innerHTML=`<h1>Where's It On?</h1><label class="sr" for="q">Movie or show</label><input id="q" type="search" placeholder="Movie or show" autocomplete="off" enterkeyhint="search" value="${esc(query)}">
-  <div class="filters">${scopeHTML()}<label class="ads wide"><input type="checkbox" id="only"${S.only?' checked':''}> Hide titles that aren't on these services</label></div><div id="out"></div>`;
+  ${panel(scopeHTML()+`<label class="ads wide"><input type="checkbox" id="only"${S.only?' checked':''}> Hide titles that aren't on these services</label>`)}<div id="out"></div>`;
   const out=$('#out'); let timer;
   const only=()=>{                       // apply the "hide" tick box to what's on screen
+    panelNow(S.only&&'hiding the rest');
     const ul=$('.titles',out), p=$('#hid'); if(!ul) return; ul.classList.toggle('only',!!S.only);
     const all=[...ul.children], n=all.filter(li=>li.dataset.fit==='no').length;
     p.textContent=!S.only?'':all.some(li=>li.dataset.fit==='wait')?'Checking your services…':n===all.length?`${n===1?'The only title found isn\'t':'None of the '+n+' titles found are'} on these services. Untick the box above to see them.`:n?n+(n===1?' title':' titles')+' hidden.':'';
   };
-  const go=async()=>{ const me=++run; 
+  const go=async()=>{ const me=++run; only();
     if(!query){ out.innerHTML=legend(); return; }
     try{ const r=await once('s/'+query,()=>api('/search/multi',{query,language:'en-AU'}),30); if(me!==run)return;
       const ts=r.results.filter(x=>x.media_type==='movie'||x.media_type==='tv').map(slim);
@@ -358,14 +373,14 @@ function makeFeed(list){
 function browse(keep){
   const svcOpts=()=>{ const l=live(); if(!l.some(s=>s.id===B.svc)) B.svc='';
     return `<option value="">All services</option>`+l.map(s=>`<option value="${esc(s.id)}"${s.id===B.svc?' selected':''}>${esc(s.name)}${s.country===HOME?'':' ('+esc(country(s.country))+')'}</option>`).join(''); };
-  app.innerHTML=`<h1>Browse your services</h1><div class="filters"><div class="wide">${seg('type',B.type,[['movie','Movies'],['tv','TV shows']])}</div>${scopeHTML()}
+  app.innerHTML=`<h1>Browse your services</h1><div class="type">${seg('type',B.type,[['movie','Movies'],['tv','TV shows']])}</div>${panel(`${scopeHTML()}
   <select id="svc" class="wide" aria-label="Service">${svcOpts()}</select>
   <select id="genre" aria-label="Genre"><option value="">All genres</option></select>
-  <select id="sort" aria-label="Sort by">${[['popularity.desc','Most popular'],['vote_average.desc','Highest rated'],['date','Newest']].map(([v,l])=>`<option value="${v}"${v===B.sort?' selected':''}>${l}</option>`).join('')}</select></div><div id="out"></div>`;
+  <select id="sort" aria-label="Sort by">${[['popularity.desc','Most popular'],['vote_average.desc','Highest rated'],['date','Newest']].map(([v,l])=>`<option value="${v}"${v===B.sort?' selected':''}>${l}</option>`).join('')}</select>`)}<div id="out"></div>`;
   const out=$('#out'), pick=()=>live().filter(s=>!B.svc||s.id===B.svc);
   const genres=async()=>{ const type=B.type; try{ const g=await once('g/'+type,()=>api(`/genre/${type}/list`,{language:'en-AU'})); const el=$('#genre'); if(!el||type!==B.type)return;
     if(!g.genres.some(x=>String(x.id)===B.genre)) B.genre='';
-    el.innerHTML='<option value="">All genres</option>'+g.genres.map(x=>`<option value="${x.id}"${String(x.id)===B.genre?' selected':''}>${esc(x.name)}</option>`).join(''); }catch(e){} };
+    el.innerHTML='<option value="">All genres</option>'+g.genres.map(x=>`<option value="${x.id}"${String(x.id)===B.genre?' selected':''}>${esc(x.name)}</option>`).join(''); now(); }catch(e){} };
   const add=(ul,ts)=>ts.forEach(t=>{ ul.insertAdjacentHTML('beforeend',rowHTML(t)); fillTags(ul.lastElementChild,t,pick()); });
   const more=async(me)=>{ const b=$('#more'); if(b){b.disabled=true;b.textContent='Loading…';}
     try{ const got=await feed.more(); if(me!==run)return; add($('.titles',out),got);
@@ -374,19 +389,23 @@ function browse(keep){
     }catch(e){ if(me===run){ $('#foot').innerHTML=errHTML(e)+'<button class="btn block" id="more">Try again</button>'; $('#more').onclick=()=>more(me); } } };
   const foot=me=>{ $('#foot').innerHTML=feed.done?'':'<button class="btn block" id="more">Show more</button>'; if(!feed.done) $('#more').onclick=()=>more(me); };
   const shell=()=>out.innerHTML=legend()+'<ul class="titles"></ul><div id="foot"><p class="soft" style="margin-top:16px">Loading…</p></div>';
-  const go=()=>{ const me=++run, l=pick();
+  const chosen=id=>{ const e=$(id); return e&&e.selectedIndex>0?e.selectedOptions[0].textContent:''; };
+  const now=()=>panelNow(chosen('#svc'),chosen('#genre'),chosen('#sort'));
+  const go=()=>{ const me=++run, l=pick(); now();
     if(!l.length){ feed=null; out.innerHTML='<p style="margin-top:20px">No services match these filters. Turn some on under <a href="#/services">Services</a>.</p>'; return; }
     shell(); feed=makeFeed(l); more(me); };
-  onSeg($('.filters'),(g,v)=>{ if(g==='type'){ B.type=v; B.genre=''; genres(); } else { S[g]=v; save(); $('#svc').innerHTML=svcOpts(); } go(); });
+  onSeg($('.type'),(g,v)=>{ B.type=v; B.genre=''; $('#genre').value=''; genres(); go(); });
+  onSeg($('.filters'),(g,v)=>{ S[g]=v; save(); $('#svc').innerHTML=svcOpts(); go(); });
   $('#svc').onchange=e=>{B.svc=e.target.value;go();}; $('#genre').onchange=e=>{B.genre=e.target.value;go();}; $('#sort').onchange=e=>{B.sort=e.target.value;go();};
   genres();
-  if(keep&&feed&&feed.items.length){ const me=++run; shell(); add($('.titles',out),feed.items); foot(me); } else go();
+  if(keep&&feed&&feed.items.length){ const me=++run; now(); shell(); add($('.titles',out),feed.items); foot(me); } else go();
 }
 
 async function watchlist(){
   const me=++run;
-  app.innerHTML=`<h1>Watchlist</h1>${S.watchlist.length?`<div class="filters">${scopeHTML()}</div><div id="out"><p class="soft" style="margin-top:16px">Checking where everything is…</p></div>`:'<p>Nothing saved yet. Find something in <a href="#/search">Search</a> and choose “Add to watchlist”. This page then shows where each title is right now.</p>'}`;
+  app.innerHTML=`<h1>Watchlist</h1>${S.watchlist.length?`${panel(scopeHTML())}<div id="out"><p class="soft" style="margin-top:16px">Checking where everything is…</p></div>`:'<p>Nothing saved yet. Find something in <a href="#/search">Search</a> and choose “Add to watchlist”. This page then shows where each title is right now.</p>'}`;
   if(!S.watchlist.length) return;
+  panelNow();
   onSeg($('.filters'),(g,v)=>{ S[g]=v; save(); watchlist(); });
   const list=live(), rows=await Promise.all(S.watchlist.map(async t=>{ try{ return {t,f:found(await offers(t),list)}; }catch(e){ return {t,err:e}; } }));
   if(me!==run) return;
