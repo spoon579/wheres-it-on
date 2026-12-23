@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  // Keep this name: changing it would create a new Worker without the secrets or saved lists.
   "name": "where-its-on",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
@@ -9,7 +10,7 @@
   "durable_objects": { "bindings": [{ "name": "PERSON", "class_name": "Person" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Person"] }],
   // Creates the DNS record and certificate on deploy.
-  "routes": [{ "pattern": "where-its-on.robsofficetips.com", "custom_domain": true }],
+  "routes": [{ "pattern": "wheres-it-on.robsofficetips.com", "custom_domain": true }],
   // Off, because these addresses would bypass the family login on the domain above.
   "workers_dev": false,
   "preview_urls": false

@@ -13,7 +13,7 @@ change wins.
 
 ## How it runs
 
-A Cloudflare Worker at where-its-on.robsofficetips.com, behind Cloudflare Access.
+A Cloudflare Worker at wheres-it-on.robsofficetips.com, behind Cloudflare Access.
 Each push to `main` deploys.
 
 - `public/`: the app (one HTML page)
