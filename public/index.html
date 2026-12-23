@@ -71,7 +71,7 @@ ul{list-style:none;margin:0;padding:0}
 .routes a{display:block;padding:13px 14px;border-radius:6px;border:1.5px solid var(--c);color:var(--c);text-decoration:none}
 .routes a.have{background:var(--c);color:var(--ink)}
 .hide{color:var(--soft);font-size:15px;text-decoration:underline;min-height:44px;padding:4px 0}
-.imdb{display:inline-block;padding:10px 0;margin-top:-8px}
+.imdb{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1.5px solid var(--text);border-radius:4px;color:var(--text);font-weight:700;text-decoration:none}
 .routes b{font-size:20px;line-height:1.2;font-weight:700;display:block}
 .services li{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:16px 0;border-bottom:1px solid var(--line)}
 .services .seg button{min-height:44px}
@@ -401,7 +401,7 @@ async function title(type,id){
     const facts=[type==='tv'?'TV':'Movie',t.year,type==='tv'?(d.number_of_seasons?d.number_of_seasons+(d.number_of_seasons===1?' season':' seasons'):''):(d.runtime?d.runtime+' min':''),t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
     const imdb=d.external_ids?.imdb_id||d.imdb_id||'';
     const link=s=>{ const l=o[s.country]?.link; return l&&/^https:/.test(l)?l:'https://www.themoviedb.org/'+type+'/'+t.id+'/watch?locale='+s.country; };
-    $('#d').innerHTML=`<div class="head">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc(facts)}<br>${esc((d.genres||[]).map(g=>g.name).join(', '))}</p>${/^tt\d+$/.test(imdb)?`<a class="imdb" href="https://www.imdb.com/title/${imdb}/" target="_blank" rel="noopener">View on IMDb</a>`:''}</div></div>
+    $('#d').innerHTML=`<div class="head">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc(facts)}<br>${esc((d.genres||[]).map(g=>g.name).join(', '))}</p>${/^tt\d+$/.test(imdb)?`<a class="imdb" href="https://www.imdb.com/title/${imdb}/" target="_blank" rel="noopener" aria-label="View on IMDb">IMDb</a>`:''}</div></div>
     ${f.length?`<ul class="routes">${f.map(s=>`<li><a class="${cls(s)}" data-s="${esc(s.id)}" href="${esc(link(s))}" target="_blank" rel="noopener"><b>${esc(label(s))}</b>${s.country===HOME?'No VPN':'Set VPN to '+esc(country(s.country))}${s.status==='want'?', not subscribed':''}<span class="sea"></span></a>${s.country===HOME?'':`<button class="hide" data-hide="${esc(s.id)}">Hide ${esc(s.name)} ${esc(country(s.country))}, it doesn't work for me</button>`}</li>`).join('')}</ul>`
       :`<p><strong>Not on any of your services right now.</strong> ${saved()?'':'Add it to your watchlist to check again later.'}</p>`}
     ${locked.map(s=>`<p class="soft">${esc(s.name)}${s.country===HOME?'':' '+esc(country(s.country))} has this, but not on the ads plan.</p>`).join('')}
@@ -427,17 +427,23 @@ async function title(type,id){
   }catch(e){ if(me===run) $('#d').innerHTML=errHTML(e); }
 }
 
-let regions=null;
+let regions=null, spread=null;             // all countries; and which countries each service is in
+const loadSpread=()=>once('spread',async()=>{
+  const r=await Promise.all(['movie','tv'].map(x=>api('/watch/providers/'+x)));
+  return spread=r.flatMap(x=>x.results).filter(p=>p.display_priorities).map(p=>({id:p.provider_id,name:p.provider_name,in:Object.keys(p.display_priorities)}));
+});
+const countriesOf=g=>new Set((spread||[]).filter(p=>matches(g,p.id,p.name)).flatMap(p=>p.in));
 function services(note){
   const me=++run, gs=groups(), sorted=cs=>[...new Set(cs)].sort((a,b)=>(b===HOME)-(a===HOME)||country(a).localeCompare(country(b)));
   const listed=(g,c)=>!lists[c]||lists[c].some(p=>matches(g,p.id,p.name)), place=c=>c===HOME?'Local':country(c)+' VPN';
   const row=g=>{
     const on=g.on.map(s=>s.country), shown=sorted([...on,...USUAL.filter(c=>listed(g,c))]), gone=on.filter(c=>!listed(g,c));
+    const inThese=countriesOf(g), more=regions&&spread?regions.filter(r=>inThese.has(r.c)&&!shown.includes(r.c)):[];
     const plans=g.status==='have'&&ADS[g.rule]&&g.on.some(adsHere);
     return `<li data-g="${esc(g.key)}"><div class="t"><span>${esc(g.name)}</span><button data-rm aria-label="Remove ${esc(g.name)}">Remove</button></div>
     ${seg(g.key,g.status,[['have','Have'],['want','Interested'],['off','Off']])}
     ${g.status==='off'?'':`<div class="places" role="group" aria-label="Where you watch ${esc(g.name)}">${shown.map(c=>`<button class="${c===HOME?'c-home':'c-vpn'}" data-c="${c}" aria-pressed="${on.includes(c)}">${esc(place(c))}</button>`).join('')}
-      ${regions?`<select data-add aria-label="Add a country for ${esc(g.name)}"><option value="">Other</option>${regions.filter(r=>!shown.includes(r.c)).map(r=>`<option value="${esc(r.c)}">${esc(r.name)}</option>`).join('')}</select>`:''}</div>
+      ${more.length?`<select data-add aria-label="Add a country for ${esc(g.name)}"><option value="">Other</option>${more.map(r=>`<option value="${esc(r.c)}">${esc(r.name)}</option>`).join('')}</select>`:''}</div>
     ${plans?`<label class="ads"><input type="checkbox" data-ads${g.ads?' checked':''}> My plan has ads</label>`:''}
     ${gone.length?`<p class="warn">TMDB has no ${esc(gone.map(country).join(' or '))} listings for ${esc(g.name)}, so it won't appear in results there.</p>`:''}`}
     ${note&&note.key===g.key?`<p class="warn" role="alert">${esc(note.text)}</p>`:''}</li>`; };
@@ -445,7 +451,7 @@ function services(note){
   <p class="soft">For each service, choose whether you have it and where you watch it from. Local needs no VPN.</p>
   <ul class="services">${gs.map(row).join('')}</ul>
   <h2>Add a service</h2><p class="soft">Any service in any country.</p>
-  <select id="ac" aria-label="Country"><option value="">Choose a country</option>${(regions||[]).map(r=>`<option value="${esc(r.c)}">${esc(r.name)}</option>`).join('')}</select><div id="ap"></div>
+  <select id="ac" aria-label="Country"><option value="">Choose a country</option>${[...(regions||[])].sort((a,b)=>(b.c===HOME)-(a.c===HOME)).map(r=>`<option value="${esc(r.c)}">${esc(r.name)}</option>`).join('')}</select><div id="ap"></div>
   <h2>Backup</h2><p class="soft">Copy your services and watchlist as text, to keep a spare or give someone a starting point.</p>
   <div class="row"><button class="btn" id="cp">Copy backup</button><button class="btn" id="rs">Restore backup</button></div><div id="bk" aria-live="polite" style="margin-top:12px"></div>
   <p class="note">Streaming availability data is from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
@@ -474,9 +480,9 @@ function services(note){
         if(me!==run) return; if(msg) return redraw(at+'[data-add]',{key:g.key,text:msg}); addPlace(now()||g,c); done(at+`[data-c=${c}]`); } };
   });
   const need=[...new Set([...USUAL,...S.services.map(s=>s.country)])].filter(c=>!lists[c]);
-  if(need.length||!regions) Promise.all([...need.map(c=>providerList(c).catch(()=>{})),
+  if(need.length||!regions||!spread) Promise.all([loadSpread().catch(()=>{}),...need.map(c=>providerList(c).catch(()=>{})),
     once('regions',()=>api('/watch/providers/regions',{language:'en-AU'})).then(r=>{ regions=r.results.map(x=>({c:x.iso_3166_1,name:country(x.iso_3166_1)})).sort(byName); })
-  ]).then(()=>{ if(me===run&&!$('#ap input,#bk textarea')) redraw(); }).catch(e=>{ if(me===run) $('#ap').innerHTML=errHTML(e); });
+  ]).then(()=>{ spread=spread||[]; if(me===run&&!$('#ap input,#bk textarea')) redraw(); }).catch(e=>{ if(me===run) $('#ap').innerHTML=errHTML(e); });
   $('#ac').onchange=async e=>{ const c=e.target.value, ap=$('#ap'); if(!c){ ap.innerHTML=''; return; } ap.innerHTML='<p class="soft">Loading…</p>';
     try{ const pl=(await providerList(c)).filter(p=>!groups().some(g=>g.on.some(s=>s.country===c&&matches(s,p.id,p.name)))); if(me!==run||$('#ac').value!==c)return;
       ap.innerHTML='<label class="f" for="pf">Service name</label><input id="pf" type="text" placeholder="Type to filter" autocomplete="off"><div class="pick"></div>';
