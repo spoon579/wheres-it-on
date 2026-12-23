@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Where's it on?</title>
+<meta name="theme-color" content="#12343a">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.json" crossorigin="use-credentials">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Where's it on?">
+<style>
+@font-face{font-family:Gabarito;src:url(gabarito.woff2) format("woff2");font-weight:400 900}
+:root{--bg:#12343a;--raise:#1b454c;--line:#2d5a61;--text:#eef4ee;--soft:#a9c4c3;--home:#f7d26a;--vpn:#f3aecb;--ink:#12292d;--bad:#ffb59e}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--text);font:400 16px/1.45 Gabarito,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;min-height:100dvh}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
+:focus-visible{outline:3px solid var(--home);outline-offset:2px}
+a{color:var(--home)}
+main{max-width:720px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
+h1{font-size:30px;line-height:1.1;font-weight:700;margin:0 0 16px;text-wrap:balance}
+h2{font-size:20px;line-height:1.25;font-weight:650;margin:30px 0 6px}
+p{margin:0 0 12px}
+.soft{color:var(--soft)}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav div{max-width:720px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav a{color:var(--soft);text-decoration:none;text-align:center;padding:17px 4px 16px;border-top:3px solid transparent;margin-top:-1px}
+nav a[aria-current]{color:var(--text);border-color:var(--home);font-weight:650}
+input[type=search],input[type=text],input[type=password],select,textarea{width:100%;background:var(--raise);border:1px solid var(--line);border-radius:6px;padding:12px;min-height:48px}
+input::placeholder{color:var(--soft)}
+input[type=search]{font-size:20px;min-height:56px}
+select{padding-right:4px}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 4px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{flex:1;min-height:46px;padding:0 8px;text-align:center;color:var(--soft);white-space:nowrap}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--text);color:var(--ink);font-weight:650}
+.seg button:focus-visible{outline-offset:-4px}
+.wide{grid-column:1/-1}
+ul{list-style:none;margin:0;padding:0}
+.titles li{border-bottom:1px solid var(--line)}
+.titles a{display:grid;grid-template-columns:68px 1fr;gap:14px;padding:14px 0;color:inherit;text-decoration:none;align-items:start}
+.poster{width:68px;aspect-ratio:2/3;object-fit:cover;background:var(--raise);border-radius:3px;display:block}
+.name{font-size:19px;line-height:1.2;font-weight:600;overflow-wrap:anywhere}
+.meta{color:var(--soft);font-size:15px;margin:2px 0 8px}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{display:inline-flex;border-radius:4px;overflow:hidden;font-size:15px;line-height:1.2;font-weight:600;border:1.5px solid var(--c);color:var(--c)}
+.tag>span{padding:4px 8px}
+.tag .via{border-left:1.5px solid var(--c)}
+.tag.have>span:first-child{background:var(--c);color:var(--ink)}
+.c-home{--c:var(--home)}.c-vpn{--c:var(--vpn)}
+.none{color:var(--soft);font-size:15px}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--soft);margin:14px 0 2px;align-items:center}
+.key i{display:inline-block;width:18px;height:12px;border-radius:2px;border:1.5px solid var(--c);margin-right:6px;vertical-align:-1px}
+.key i.f{background:var(--c)}
+.btn{display:inline-block;min-height:48px;padding:12px 18px;border-radius:6px;border:1.5px solid var(--text);font-weight:600;text-align:center;text-decoration:none;color:var(--text)}
+.btn.main{background:var(--text);color:var(--ink)}
+.btn.block{width:100%;margin-top:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.back{min-height:44px;color:var(--soft);margin:-8px 0 8px}
+.head{display:grid;grid-template-columns:110px 1fr;gap:16px;margin-bottom:18px}
+.head .poster{width:110px}
+.head h1{font-size:28px;margin-bottom:6px}
+.routes li{margin-bottom:8px}
+.routes a{display:block;padding:13px 14px;border-radius:6px;border:1.5px solid var(--c);color:var(--c);text-decoration:none}
+.routes a.have{background:var(--c);color:var(--ink)}
+.routes b{font-size:20px;line-height:1.2;font-weight:700;display:block}
+.services li{display:grid;grid-template-columns:1fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.services .seg button{min-height:44px}
+.services .t{display:flex;justify-content:space-between;gap:12px;font-size:18px;font-weight:600}
+.services .t button{color:var(--soft);font-size:15px;font-weight:400;text-decoration:underline;padding:4px 0}
+@media(min-width:600px){.services li{grid-template-columns:1fr 300px;align-items:center}}
+.warn{color:var(--bad)}
+.note{font-size:14px;color:var(--soft);margin-top:36px}
+.pick{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:6px;margin-top:8px}
+.pick button{display:block;width:100%;padding:12px;border-bottom:1px solid var(--line);min-height:46px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+label.f{display:block;margin:12px 0 4px;color:var(--soft)}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav aria-label="Main"><div>
+<a href="#/search">Search</a><a href="#/browse">Browse</a><a href="#/watchlist">Watchlist</a><a href="#/services">Services</a>
+</div></nav>
+<script>
+'use strict';
+/* ---------- your setup ---------- */
+const HOME = 'AU';                       // no VPN needed for this country
+const SHORT = {AU:'Australia', GB:'UK', US:'US'};
+// Services are recognised by name, because TMDB/JustWatch lists variants ("with Ads").
+const RULES = {
+  prime:/^amazon prime video( (free )?with ads)?$/i, iview:/^abc iview$/i,
+  disney:/^disney ?(plus|\+)( with ads)?$/i, sbs:/^sbs on ?demand$/i,
+  youtube:/^youtube( premium| free)?$/i, iplayer:/^bbc iplayer$/i,
+  netflix:/^netflix( kids| (standard|basic))?( with ads)?$/i, stan:/^stan\.?$/i,
+  hbo:/^(hbo )?max$/i, apple:/^apple tv ?(\+|plus)?$/i };
+const DEFAULTS = [
+  ['iview','ABC iview','AU','have'],['disney','Disney+','AU','have'],['prime','Prime Video','AU','have'],
+  ['sbs','SBS On Demand','AU','have'],['youtube','YouTube Premium','AU','have'],
+  ['apple','Apple TV','AU','want'],['hbo','HBO Max','AU','want'],['netflix','Netflix','AU','want'],['stan','Stan','AU','want'],
+  ['iplayer','BBC iPlayer','GB','have'],['netflix','Netflix','GB','off'],
+  ['youtube','YouTube Premium','US','have'],['netflix','Netflix','US','off'],
+].map(([rule,name,country,status])=>({id:rule+'-'+country,rule,name,country,status}));
+
+/* ---------- storage ---------- */
+const KEY='whereson';
+let S={services:DEFAULTS,watchlist:[],scope:'have',via:'any'};
+try{ Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}')); delete S.key; }catch(e){}
+let saveFailed=false;
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); saveFailed=false; }catch(e){ saveFailed=true; } }
+const B={type:'movie',genre:'',sort:'popularity.desc',svc:''};   // browse filters
+let query='';
+
+/* ---------- helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s), app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let regionNames; try{ regionNames=new Intl.DisplayNames(['en-AU'],{type:'region'}); }catch(e){}
+const country=c=>SHORT[c]||(regionNames&&regionNames.of(c))||c;
+const byName=(a,b)=>a.name.localeCompare(b.name);
+const img=(p,w=185)=>p?`<img class="poster" loading="lazy" alt="" src="https://image.tmdb.org/t/p/w${w}${esc(p)}">`:'<span class="poster"></span>';
+const slim=t=>({type:t.type||t.media_type,id:t.id,title:t.title||t.name,year:String(t.year||t.release_date||t.first_air_date||'').slice(0,4),
+  poster:t.poster||t.poster_path||'',vote:t.vote||(t.vote_count>=20?t.vote_average:0)});
+
+/* ---------- TMDB ---------- */
+let active=0; const waiting=[];
+const slot=()=>active<8?(active++,Promise.resolve()):new Promise(r=>waiting.push(r));
+const free=()=>{ const n=waiting.shift(); n?n():active--; };
+async function api(path,params={}){
+  const u=new URL('api'+path,location.origin+location.pathname);
+  for(const k in params) if(params[k]!=='') u.searchParams.set(k,params[k]);
+  await slot();
+  try{
+    for(let i=0;;i++){
+      let r;
+      try{ r=await fetch(u,{redirect:'manual'}); }catch(e){ throw Error("Couldn't connect. Check your internet connection, or your VPN if it's on, then try again."); }
+      if(r.type==='opaqueredirect'){ signIn(); throw Error('Your sign-in has expired. Reload the page to sign in again.'); }
+      if(r.status===429&&i<4){ await new Promise(f=>setTimeout(f,1000*(i+1))); continue; }
+      if(!r.ok){ const j=await r.json().catch(()=>({})); throw Error(j.error||'Something went wrong ('+r.status+'). Try again shortly.'); }
+      return await r.json();
+    }
+  }finally{ free(); }
+}
+function signIn(){                       // Cloudflare Access wants a login: reload once to get it
+  try{ if(Date.now()-(+sessionStorage.whereson_login||0)<30000) return; sessionStorage.whereson_login=Date.now(); location.reload(); }catch(e){}
+}
+const memo=new Map();
+function once(k,fn,mins=360){            // short-lived cache, failures are not kept
+  const h=memo.get(k); if(h&&Date.now()-h.t<mins*6e4) return h.p;
+  const p=fn(); memo.set(k,{t:Date.now(),p}); p.catch(()=>memo.delete(k)); return p;
+}
+const offers=t=>once(`p/${t.type}/${t.id}`,()=>api(`/${t.type}/${t.id}/watch/providers`).then(r=>r.results||{}));
+const providerList=c=>once('l/'+c,async()=>{
+  const [m,t]=await Promise.all(['movie','tv'].map(x=>api('/watch/providers/'+x,{watch_region:c})));
+  const all=new Map([...m.results,...t.results].map(p=>[p.provider_id,p.provider_name]));
+  return [...all].map(([id,name])=>({id,name})).sort(byName);
+});
+
+/* ---------- matching ---------- */
+const matches=(s,id,name)=>s.rule?RULES[s.rule].test(name.trim()):s.provider===id;
+const included=o=>[...(o?.flatrate||[]),...(o?.free||[]),...(o?.ads||[])];   // never rent/buy
+const rank=s=>(s.status==='have'?0:2)+(s.country===HOME?0:1);
+function live(){                          // services that count under the current filters
+  return S.services.filter(s=>(s.status==='have'||(s.status==='want'&&S.scope==='all'))
+    &&(S.via==='any'||s.country===S.via)).sort((a,b)=>rank(a)-rank(b)||byName(a,b));
+}
+const found=(o,list)=>list.filter(s=>included(o[s.country]).some(p=>matches(s,p.provider_id,p.provider_name)));
+const cls=s=>(s.country===HOME?'c-home':'c-vpn')+(s.status==='have'?' have':'');
+const tag=s=>`<span class="tag ${cls(s)}"><span>${esc(s.name)}</span>${s.country===HOME?'':`<span class="via">${esc(country(s.country))} VPN</span>`}</span>`;
+const legend=()=>`<div class="key"><span><i class="f c-home"></i>No VPN</span><span><i class="f c-vpn"></i>Needs VPN</span>${S.scope==='all'?'<span><i class="c-home"></i>Outline: not subscribed</span>':''}</div>`;
+
+/* ---------- shared pieces ---------- */
+function rowHTML(t){
+  return `<li data-k="${t.type}/${t.id}"><a href="#/title/${t.type}/${t.id}">${img(t.poster)}<div><div class="name">${esc(t.title)}</div>
+  <div class="meta">${t.type==='tv'?'TV':'Movie'}${t.year?', '+esc(t.year):''}${t.vote?', '+t.vote.toFixed(1)+'/10':''}</div><div class="tags"><span class="none">Checking…</span></div></div></a></li>`;
+}
+async function fillTags(li,t,list=live()){
+  const box=$('.tags',li);
+  try{ const f=found(await offers(t),list);
+    box.innerHTML=f.length?f.map(tag).join(''):`<span class="none">Not on ${S.via==='any'?'your services':'these services'}</span>`; return f;
+  }catch(e){ box.innerHTML=`<span class="none warn">${esc(e.message)}</span>`; return null; }
+}
+const seg=(name,val,opts)=>`<div class="seg" role="group" data-seg="${name}">${opts.map(([v,l])=>`<button aria-pressed="${v===val}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
+function scopeHTML(){
+  const cs=[...new Set(S.services.filter(s=>s.status!=='off').map(s=>s.country))].filter(c=>c!==HOME);
+  if(S.via!=='any'&&S.via!==HOME&&!cs.includes(S.via)) S.via='any';
+  return `<div class="wide">${seg('scope',S.scope,[['have','Services I have'],['all','Plus interested']])}</div>
+  <div class="wide">${seg('via',S.via,[['any','Any'],[HOME,'No VPN'],...cs.map(c=>[c,country(c)+' VPN'])])}</div>`;
+}
+function onSeg(root,fn){ root.onclick=e=>{ const b=e.target.closest('[data-seg] button'); if(!b)return;
+  const g=b.parentNode.dataset.seg,v=b.dataset.v; [...b.parentNode.children].forEach(x=>x.setAttribute('aria-pressed',x===b)); fn(g,v); }; }
+let run=0;                                // bumping this abandons work from older screens
+const errHTML=e=>`<p class="warn" role="alert">${esc(e.message)}</p>`;
+
+/* ---------- screens ---------- */
+function search(){
+  app.innerHTML=`<h1>Where's it on?</h1><label class="sr" for="q">Movie or show</label><input id="q" type="search" placeholder="Movie or show" autocomplete="off" enterkeyhint="search" value="${esc(query)}">
+  <div class="filters">${scopeHTML()}</div><div id="out"></div>`;
+  const out=$('#out'); let timer;
+  const go=async()=>{ const me=++run; 
+    if(!query){ out.innerHTML=legend(); return; }
+    try{ const r=await once('s/'+query,()=>api('/search/multi',{query,language:'en-AU'}),30); if(me!==run)return;
+      const ts=r.results.filter(x=>x.media_type==='movie'||x.media_type==='tv').map(slim);
+      if(!ts.length){ out.innerHTML=`<p style="margin-top:20px">Nothing found for “${esc(query)}”. Check the spelling, or try fewer words.</p>`; return; }
+      out.innerHTML=legend()+`<ul class="titles">${ts.map(rowHTML).join('')}</ul>`;
+      const lis=out.querySelectorAll('li'); ts.forEach((t,i)=>fillTags(lis[i],t));
+    }catch(e){ if(me===run) out.innerHTML=errHTML(e); } };
+  const q=$('#q');
+  q.oninput=()=>{ query=q.value.trim(); clearTimeout(timer); timer=setTimeout(()=>{ if(app.contains(q)) go(); },300); };
+  q.onkeydown=e=>{ if(e.key==='Enter') q.blur(); };
+  onSeg($('.filters'),(g,v)=>{ S[g]=v; save(); go(); });
+  go(); if(!query&&matchMedia('(hover:hover)').matches) q.focus();
+}
+
+/* Browse asks TMDB for each country separately, then merges the sorted lists. */
+let feed=null;
+function makeFeed(list){
+  const {type,genre,sort}=B, date=type==='movie'?'primary_release_date':'first_air_date';
+  const val=x=>sort.startsWith('pop')?x.popularity:sort.startsWith('vote')?x.vote_average:(x.release_date||x.first_air_date||'');
+  const today=new Date().toLocaleDateString('en-CA'), seen=new Set();
+  const srcs=[...new Set(list.map(s=>s.country))].map(c=>({c,buf:[],page:0,end:false}));
+  const refill=async s=>{ while(!s.buf.length&&!s.end){
+      if(!s.ids){ const pl=await providerList(s.c); s.ids=pl.filter(p=>list.some(x=>x.country===s.c&&matches(x,p.id,p.name))).map(p=>p.id); }
+      if(!s.ids.length){ s.end=true; break; }
+      const r=await api('/discover/'+type,{watch_region:s.c,with_watch_providers:s.ids.join('|'),with_watch_monetization_types:'flatrate|free|ads',
+        with_genres:genre,sort_by:sort.startsWith('date')?date+'.desc':sort,page:++s.page,language:'en-AU',[date+'.lte']:today,'vote_count.gte':sort.startsWith('vote')?200:sort.startsWith('date')?5:''});
+      s.buf=r.results; if(s.page>=Math.min(r.total_pages,500)) s.end=true; } };
+  return { items:[], done:false, async more(n=20){
+    const got=[];
+    for(let tries=0;got.length<n&&tries<6;tries++){
+      const batch=[];
+      while(batch.length<n){ await Promise.all(srcs.map(refill));
+        const s=srcs.filter(x=>x.buf.length).sort((a,b)=>{const p=val(a.buf[0]),q=val(b.buf[0]);return p<q?1:p>q?-1:0;})[0];
+        if(!s){ this.done=true; break; }
+        const x=s.buf.shift(); if(!seen.has(x.id)){ seen.add(x.id); batch.push(slim({...x,media_type:type})); } }
+      // keep only titles really included with a service (TMDB can mix in rent/buy)
+      const ok=await Promise.all(batch.map(async t=>found(await offers(t),list).length>0));
+      got.push(...batch.filter((t,i)=>ok[i])); if(this.done) break;
+    }
+    this.items.push(...got); return got; } };
+}
+function browse(keep){
+  const svcOpts=()=>{ const l=live(); if(!l.some(s=>s.id===B.svc)) B.svc='';
+    return `<option value="">All services</option>`+l.map(s=>`<option value="${esc(s.id)}"${s.id===B.svc?' selected':''}>${esc(s.name)}${s.country===HOME?'':' ('+esc(country(s.country))+')'}</option>`).join(''); };
+  app.innerHTML=`<h1>Browse your services</h1><div class="filters"><div class="wide">${seg('type',B.type,[['movie','Movies'],['tv','TV shows']])}</div>${scopeHTML()}
+  <select id="svc" class="wide" aria-label="Service">${svcOpts()}</select>
+  <select id="genre" aria-label="Genre"><option value="">All genres</option></select>
+  <select id="sort" aria-label="Sort by">${[['popularity.desc','Most popular'],['vote_average.desc','Highest rated'],['date','Newest']].map(([v,l])=>`<option value="${v}"${v===B.sort?' selected':''}>${l}</option>`).join('')}</select></div><div id="out"></div>`;
+  const out=$('#out'), pick=()=>live().filter(s=>!B.svc||s.id===B.svc);
+  const genres=async()=>{ const type=B.type; try{ const g=await once('g/'+type,()=>api(`/genre/${type}/list`,{language:'en-AU'})); const el=$('#genre'); if(!el||type!==B.type)return;
+    if(!g.genres.some(x=>String(x.id)===B.genre)) B.genre='';
+    el.innerHTML='<option value="">All genres</option>'+g.genres.map(x=>`<option value="${x.id}"${String(x.id)===B.genre?' selected':''}>${esc(x.name)}</option>`).join(''); }catch(e){} };
+  const add=(ul,ts)=>ts.forEach(t=>{ ul.insertAdjacentHTML('beforeend',rowHTML(t)); fillTags(ul.lastElementChild,t,pick()); });
+  const more=async(me)=>{ const b=$('#more'); if(b){b.disabled=true;b.textContent='Loading…';}
+    try{ const got=await feed.more(); if(me!==run)return; add($('.titles',out),got);
+      if(!feed.items.length) $('.titles',out).innerHTML='<li style="padding:20px 0">Nothing matches. Try another genre, or include services you\'re interested in.</li>';
+      foot(me);
+    }catch(e){ if(me===run){ $('#foot').innerHTML=errHTML(e)+'<button class="btn block" id="more">Try again</button>'; $('#more').onclick=()=>more(me); } } };
+  const foot=me=>{ $('#foot').innerHTML=feed.done?'':'<button class="btn block" id="more">Show more</button>'; if(!feed.done) $('#more').onclick=()=>more(me); };
+  const shell=()=>out.innerHTML=legend()+'<ul class="titles"></ul><div id="foot"><p class="soft" style="margin-top:16px">Loading…</p></div>';
+  const go=()=>{ const me=++run, l=pick();
+    if(!l.length){ feed=null; out.innerHTML='<p style="margin-top:20px">No services match these filters. Turn some on under <a href="#/services">Services</a>.</p>'; return; }
+    shell(); feed=makeFeed(l); more(me); };
+  onSeg($('.filters'),(g,v)=>{ if(g==='type'){ B.type=v; B.genre=''; genres(); } else { S[g]=v; save(); $('#svc').innerHTML=svcOpts(); } go(); });
+  $('#svc').onchange=e=>{B.svc=e.target.value;go();}; $('#genre').onchange=e=>{B.genre=e.target.value;go();}; $('#sort').onchange=e=>{B.sort=e.target.value;go();};
+  genres();
+  if(keep&&feed&&feed.items.length){ const me=++run; shell(); add($('.titles',out),feed.items); foot(me); } else go();
+}
+
+async function watchlist(){
+  const me=++run;
+  app.innerHTML=`<h1>Watchlist</h1>${S.watchlist.length?`<div class="filters">${scopeHTML()}</div><div id="out"><p class="soft" style="margin-top:16px">Checking where everything is…</p></div>`:'<p>Nothing saved yet. Find something in <a href="#/search">Search</a> and choose “Add to watchlist”. This page then shows where each title is right now.</p>'}`;
+  if(!S.watchlist.length) return;
+  onSeg($('.filters'),(g,v)=>{ S[g]=v; save(); watchlist(); });
+  const list=live(), rows=await Promise.all(S.watchlist.map(async t=>{ try{ return {t,f:found(await offers(t),list)}; }catch(e){ return {t,err:e}; } }));
+  if(me!==run) return;
+  const groups=[['Watch now, no VPN',r=>r.f&&r.f[0]&&rank(r.f[0])===0],['Watch with the VPN on',r=>r.f&&r.f[0]&&rank(r.f[0])===1],
+    ["On services you're interested in",r=>r.f&&r.f[0]&&rank(r.f[0])>1],['Not available right now',r=>r.f&&!r.f.length],["Couldn't check",r=>r.err]];
+  $('#out').innerHTML=legend()+groups.map(([h,fn])=>{ const g=rows.filter(fn); return g.length?`<h2>${h}</h2><ul class="titles">${g.map(r=>rowHTML(r.t)).join('')}</ul>`:''; }).join('');
+  rows.forEach(r=>fillTags($(`[data-k="${r.t.type}/${r.t.id}"]`),r.t,list));
+}
+
+function ranges(ns){ const o=[]; ns.sort((a,b)=>a-b).forEach(n=>{ const l=o[o.length-1]; l&&l[1]===n-1?l[1]=n:o.push([n,n]); }); return o.map(([a,b])=>a===b?a:a+'–'+b).join(', '); }
+async function title(type,id){
+  const me=++run;
+  app.innerHTML='<button class="back" id="back">Back</button><div id="d"><p class="soft">Loading…</p></div>';
+  $('#back').onclick=()=>cameFrom?history.back():location.hash='#/search';
+  try{
+    const d=await once(`d/${type}/${id}`,()=>api(`/${type}/${id}`,{language:'en-AU',append_to_response:'credits,watch/providers'})); if(me!==run)return;
+    const t=slim({...d,media_type:type}), o=d['watch/providers']?.results||{};
+    const all=S.services.filter(s=>s.status!=='off').sort((a,b)=>rank(a)-rank(b)||byName(a,b)), f=found(o,all);
+    const saved=()=>S.watchlist.some(x=>x.type===type&&x.id===t.id);
+    const cs=[...new Set([HOME,...all.map(s=>s.country)])];
+    const other=cs.map(c=>[c,[...new Set(included(o[c]).filter(p=>!f.some(s=>s.country===c&&matches(s,p.provider_id,p.provider_name))).map(p=>p.provider_name))]]).filter(x=>x[1].length);
+    const facts=[type==='tv'?'TV':'Movie',t.year,type==='tv'?(d.number_of_seasons?d.number_of_seasons+(d.number_of_seasons===1?' season':' seasons'):''):(d.runtime?d.runtime+' min':''),t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
+    const link=s=>{ const l=o[s.country]?.link; return l&&/^https:/.test(l)?l:'https://www.themoviedb.org/'+type+'/'+t.id+'/watch?locale='+s.country; };
+    $('#d').innerHTML=`<div class="head">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc(facts)}<br>${esc((d.genres||[]).map(g=>g.name).join(', '))}</p></div></div>
+    ${f.length?`<ul class="routes">${f.map(s=>`<li><a class="${cls(s)}" data-s="${esc(s.id)}" href="${esc(link(s))}" target="_blank" rel="noopener"><b>${esc(s.name)}</b>${s.country===HOME?'No VPN':'Set VPN to '+esc(country(s.country))}${s.status==='want'?', not subscribed':''}<span class="sea"></span></a></li>`).join('')}</ul>`
+      :`<p><strong>Not on any of your services right now.</strong> ${saved()?'':'Add it to your watchlist to check again later.'}</p>`}
+    <button class="btn block" id="wl"></button>
+    ${d.overview?`<h2>About</h2><p>${esc(d.overview)}</p>`:''}${d.credits?.cast?.length?`<p class="soft">With ${esc(d.credits.cast.slice(0,5).map(c=>c.name).join(', '))}</p>`:''}
+    ${other.length?`<h2>Also streaming on</h2>${other.map(([c,n])=>`<p><strong>${esc(country(c))}:</strong> <span class="soft">${esc(n.join(', '))}</span></p>`).join('')}`:''}`;
+    const wl=$('#wl'), lab=()=>wl.textContent=saved()?'Remove from watchlist':'Add to watchlist'; lab();
+    wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===t.id)):[t,...S.watchlist]; save(); lab(); };
+    if(type==='tv'&&f.length){            // different services often have different seasons
+      const ns=(d.seasons||[]).map(s=>s.season_number).filter(n=>n>0); if(ns.length<2) return;
+      const per=await Promise.all(ns.map(n=>once(`se/${id}/${n}`,()=>api(`/tv/${id}/season/${n}/watch/providers`)).then(r=>({n,f:found(r.results||{},f)})).catch(()=>null)));
+      if(me!==run||per.includes(null)) return;
+      f.forEach(s=>{ const have=per.filter(p=>p.f.includes(s)).map(p=>p.n); const a=[...app.querySelectorAll('[data-s]')].find(x=>x.dataset.s===s.id);
+        if(have.length&&a) $('.sea',a).textContent=have.length===ns.length?'. All seasons':'. Season'+(have.length>1?'s ':' ')+ranges(have)+' of '+ns.length; });
+    }
+  }catch(e){ if(me===run) $('#d').innerHTML=errHTML(e); }
+}
+
+function services(){
+  const me=++run, cs=[...new Set(S.services.map(s=>s.country))].sort((a,b)=>(b===HOME)-(a===HOME)||country(a).localeCompare(country(b)));
+  app.innerHTML=`<h1>Services</h1>${saveFailed?'<p class="warn">This browser is blocking storage, so changes will be lost when you close it.</p>':''}
+  ${cs.map(c=>`<h2>${c===HOME?'No VPN':'VPN to '+esc(country(c))}</h2><p class="warn" data-warn="${c}" hidden></p><ul class="services">${S.services.filter(s=>s.country===c).sort(byName).map(s=>`<li data-id="${esc(s.id)}"><div class="t"><span>${esc(s.name)}</span>${s.rule?'':'<button data-rm>Remove</button>'}</div>${seg(s.id,s.status,[['have','Have'],['want','Interested'],['off','Off']])}</li>`).join('')}</ul>`).join('')}
+  <h2>Add a service</h2><p class="soft">Any service in any country, including ones you already use elsewhere.</p>
+  <select id="ac" aria-label="Country"><option value="">Choose a country</option></select><div id="ap"></div>
+  <h2>Backup</h2><p class="soft">Your watchlist and services are stored only in this browser. Copy a backup to keep them safe or move them to another device.</p>
+  <div class="row"><button class="btn" id="cp">Copy backup</button><button class="btn" id="rs">Restore backup</button></div><div id="bk" aria-live="polite" style="margin-top:12px"></div>
+  <p class="note">Streaming availability data is from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
+  app.querySelectorAll('.services').forEach(ul=>{ onSeg(ul,(id,v)=>{ S.services.find(s=>s.id===id).status=v; feed=null; save(); });
+    ul.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{ const id=b.closest('li').dataset.id; S.services=S.services.filter(s=>s.id!==id); feed=null; save(); services(); })); });
+  cs.forEach(async c=>{ try{ const pl=await providerList(c); if(me!==run)return; const miss=S.services.filter(s=>s.country===c&&!pl.some(p=>matches(s,p.id,p.name)));
+    const w=$(`[data-warn="${c}"]`); if(miss.length&&w){ w.hidden=false; w.textContent=`TMDB has no ${country(c)} listings for ${miss.map(s=>s.name).join(', ')}, so it won't appear in results.`; } }catch(e){} });
+  once('regions',()=>api('/watch/providers/regions',{language:'en-AU'})).then(r=>{ if(me!==run)return; $('#ac').insertAdjacentHTML('beforeend',r.results.map(x=>({c:x.iso_3166_1,name:country(x.iso_3166_1)})).sort(byName).map(x=>`<option value="${esc(x.c)}">${esc(x.name)}</option>`).join('')); }).catch(e=>{ if(me===run) $('#ap').innerHTML=errHTML(e); });
+  $('#ac').onchange=async e=>{ const c=e.target.value, ap=$('#ap'); if(!c){ ap.innerHTML=''; return; } ap.innerHTML='<p class="soft">Loading…</p>';
+    try{ const pl=(await providerList(c)).filter(p=>!S.services.some(s=>s.country===c&&matches(s,p.id,p.name))); if(me!==run||$('#ac').value!==c)return;
+      ap.innerHTML='<label class="f" for="pf">Service name</label><input id="pf" type="text" placeholder="Type to filter" autocomplete="off"><div class="pick"></div>';
+      const draw=()=>{ const q=$('#pf').value.toLowerCase(), m=pl.filter(p=>p.name.toLowerCase().includes(q)); $('.pick').innerHTML=m.map(p=>`<button data-p="${p.id}">${esc(p.name)}</button>`).join('')||'<p style="padding:12px;margin:0">No service by that name in this country.</p>'; };
+      draw(); $('#pf').oninput=draw;
+      $('.pick').onclick=ev=>{ const b=ev.target.closest('[data-p]'); if(!b)return; const p=pl.find(x=>x.id===+b.dataset.p); const id='p'+p.id+'-'+c; S.services.push({id,provider:p.id,name:p.name,country:c,status:'have'}); feed=null; save(); services(); const li=[...app.querySelectorAll('li')].find(l=>l.dataset.id===id); li&&li.scrollIntoView({block:'center'}); };
+    }catch(x){ ap.innerHTML=errHTML(x); } };
+  $('#cp').onclick=async()=>{ const txt=JSON.stringify({services:S.services,watchlist:S.watchlist});
+    try{ await navigator.clipboard.writeText(txt); $('#bk').textContent='Backup copied. Paste it into a note to keep it.'; }catch(e){ $('#bk').innerHTML='<p>Select and copy this text:</p><textarea rows="5" readonly></textarea>'; $('#bk textarea').value=txt; } };
+  $('#rs').onclick=()=>{ $('#bk').innerHTML='<label class="f" for="bt">Paste your backup. It replaces the services and watchlist here.</label><textarea id="bt" rows="5"></textarea><button class="btn main block" id="bg">Restore backup</button><div id="be"></div>';
+    $('#bg').onclick=()=>{ try{ const b=JSON.parse($('#bt').value);
+      const ok=Array.isArray(b.services)&&Array.isArray(b.watchlist)&&b.services.every(s=>s.id&&s.name&&/^[A-Z]{2}$/.test(s.country)&&['have','want','off'].includes(s.status)&&(s.rule?RULES[s.rule]:Number.isInteger(s.provider)))&&b.watchlist.every(t=>/^(movie|tv)$/.test(t.type)&&Number.isInteger(t.id)); if(!ok) throw 0;
+      S.services=b.services; S.watchlist=b.watchlist; feed=null; save(); services(); $('#bk').textContent='Backup restored.'; }catch(e){ $('#be').innerHTML='<p class="warn" style="margin-top:10px">That isn\'t a complete backup. Copy all of the text and paste it again.</p>'; } }; };
+}
+
+/* ---------- navigation ---------- */
+let cameFrom='', lastHash=''; const scrolls={};
+function route(){
+  const h=location.hash||'#/search', [,page,a,b]=h.split('/'), was=lastHash;
+  document.querySelectorAll('nav a').forEach(x=>x.getAttribute('href')==='#/'+page?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));
+  cameFrom=was; lastHash=h;
+  const fromTitle=was.startsWith('#/title');
+  if(page==='title'&&/^(movie|tv)$/.test(a)&&/^\d+$/.test(b)) title(a,b);
+  else if(page==='browse') browse(fromTitle); else if(page==='watchlist') watchlist(); else if(page==='services') services(); else search();
+  const y=fromTitle&&scrolls[h]||0; scrollTo(0,0); if(y) setTimeout(()=>scrollTo(0,y),80);
+}
+document.addEventListener('click',e=>{ const l=e.target.closest('.titles a'); if(l) scrolls[location.hash||'#/search']=scrollY; });
+addEventListener('hashchange',route);
+if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+route();
+</script>
+</body>
+</html>
