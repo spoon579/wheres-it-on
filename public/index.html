@@ -71,7 +71,8 @@ ul{list-style:none;margin:0;padding:0}
 .routes a{display:block;padding:13px 14px;border-radius:6px;border:1.5px solid var(--c);color:var(--c);text-decoration:none}
 .routes a.have{background:var(--c);color:var(--ink)}
 .hide{color:var(--soft);font-size:15px;text-decoration:underline;min-height:44px;padding:4px 0}
-.imdb{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1.5px solid var(--text);border-radius:4px;color:var(--text);font-weight:700;text-decoration:none}
+.imdb{display:inline-block;padding:6px 0}
+.imdb img{display:block}
 .routes b{font-size:20px;line-height:1.2;font-weight:700;display:block}
 .services li{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:16px 0;border-bottom:1px solid var(--line)}
 .services .seg button{min-height:44px}
@@ -401,7 +402,7 @@ async function title(type,id){
     const facts=[type==='tv'?'TV':'Movie',t.year,type==='tv'?(d.number_of_seasons?d.number_of_seasons+(d.number_of_seasons===1?' season':' seasons'):''):(d.runtime?d.runtime+' min':''),t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
     const imdb=d.external_ids?.imdb_id||d.imdb_id||'';
     const link=s=>{ const l=o[s.country]?.link; return l&&/^https:/.test(l)?l:'https://www.themoviedb.org/'+type+'/'+t.id+'/watch?locale='+s.country; };
-    $('#d').innerHTML=`<div class="head">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc(facts)}<br>${esc((d.genres||[]).map(g=>g.name).join(', '))}</p>${/^tt\d+$/.test(imdb)?`<a class="imdb" href="https://www.imdb.com/title/${imdb}/" target="_blank" rel="noopener" aria-label="View on IMDb">IMDb</a>`:''}</div></div>
+    $('#d').innerHTML=`<div class="head">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc(facts)}<br>${esc((d.genres||[]).map(g=>g.name).join(', '))}</p>${/^tt\d+$/.test(imdb)?`<a class="imdb" href="https://www.imdb.com/title/${imdb}/" target="_blank" rel="noopener"><img src="imdb.svg" alt="View on IMDb" width="64" height="32"></a>`:''}</div></div>
     ${f.length?`<ul class="routes">${f.map(s=>`<li><a class="${cls(s)}" data-s="${esc(s.id)}" href="${esc(link(s))}" target="_blank" rel="noopener"><b>${esc(label(s))}</b>${s.country===HOME?'No VPN':'Set VPN to '+esc(country(s.country))}${s.status==='want'?', not subscribed':''}<span class="sea"></span></a>${s.country===HOME?'':`<button class="hide" data-hide="${esc(s.id)}">Hide ${esc(s.name)} ${esc(country(s.country))}, it doesn't work for me</button>`}</li>`).join('')}</ul>`
       :`<p><strong>Not on any of your services right now.</strong> ${saved()?'':'Add it to your watchlist to check again later.'}</p>`}
     ${locked.map(s=>`<p class="soft">${esc(s.name)}${s.country===HOME?'':' '+esc(country(s.country))} has this, but not on the ads plan.</p>`).join('')}
