@@ -59,6 +59,7 @@ ul{list-style:none;margin:0;padding:0}
 .name{font-size:19px;line-height:1.2;font-weight:600;overflow-wrap:anywhere}
 .meta{color:var(--soft);font-size:15px;margin:2px 0 8px}
 .here .poster,.here .name{opacity:.6}
+.free{display:inline-block;padding:0 7px;border:1.5px solid var(--soft);border-radius:4px;color:var(--text);font-size:13px;font-weight:600;line-height:1.45}
 .tags{display:flex;flex-wrap:wrap;gap:6px}
 .tag{display:inline-flex;border-radius:4px;overflow:hidden;font-size:15px;line-height:1.2;font-weight:600;border:1.5px solid var(--c);color:var(--c)}
 .tag>span{padding:4px 8px}
@@ -266,6 +267,8 @@ const providerList=c=>once('l/'+c,async()=>{
 /* ---------- matching ---------- */
 const matches=(s,id,name)=>s.rule?RULES[s.rule].test(name.trim()):s.provider===id;
 const included=o=>[...(o?.flatrate||[]),...(o?.free||[]),...(o?.ads||[])];   // never rent/buy
+// Free to watch, with or without ads. "Netflix Standard with Ads" and the like still cost money.
+const isFree=(o,name)=>[...(o?.free||[]),...(o?.ads||[])].some(p=>p.provider_name===name)&&(!/with ads$/i.test(name)||/\bfree\b/i.test(name));
 const rank=s=>(s.status==='have'?0:2)+(s.country===HOME?0:1);
 /* S.services has one entry per service per place. On screen, a service is one group with
    one status, and its places are its entries. An entry left "off" while others are on
@@ -462,7 +465,7 @@ async function title(type,id){
     const saved=()=>S.watchlist.some(x=>x.type===type&&x.id===t.id);
     const cs=[...new Set([HOME,...all.map(s=>s.country)])];
     const mine=groups();                  // your own services are shown above, or hidden there on purpose
-    const other=cs.map(c=>[c,[...new Set(included(o[c]).filter(p=>!mine.some(g=>(g.status!=='off'||c!==HOME)&&matches(g,p.provider_id,p.provider_name))).map(p=>p.provider_name))]]).filter(x=>x[1].length);
+    const other=cs.map(c=>[c,[...new Set(included(o[c]).filter(p=>!mine.some(g=>(g.status!=='off'||c!==HOME)&&matches(g,p.provider_id,p.provider_name))).map(p=>p.provider_name))].map(n=>({n,free:isFree(o[c],n)})).sort((a,b)=>b.free-a.free)]).filter(x=>x[1].length);   // free ones first
     const facts=[type==='tv'?'TV':'Movie',t.year,type==='tv'?(d.number_of_seasons?d.number_of_seasons+(d.number_of_seasons===1?' season':' seasons'):''):(d.runtime?d.runtime+' min':''),t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
     const imdb=d.external_ids?.imdb_id||d.imdb_id||'';
     const link=s=>{ const l=o[s.country]?.link; return l&&/^https:/.test(l)?l:'https://www.themoviedb.org/'+type+'/'+t.id+'/watch?locale='+s.country; };
@@ -473,7 +476,7 @@ async function title(type,id){
     <button class="btn block" id="wl"></button>
     ${d.overview?`<h2>About</h2><p>${esc(d.overview)}</p>`:''}${d.credits?.cast?.length?`<p class="soft">With ${esc(d.credits.cast.slice(0,5).map(c=>c.name).join(', '))}</p>`:''}
     <div id="series"></div>
-    ${other.length?`<h2>Also streaming on</h2>${other.map(([c,n])=>`<p><strong>${esc(country(c))}:</strong> <span class="soft">${esc(n.join(', '))}</span></p>`).join('')}`:''}`;
+    ${other.length?`<h2>Also streaming on</h2>${other.map(([c,n])=>`<p><strong>${esc(country(c))}:</strong> <span class="soft">${n.map(x=>x.free?`${esc(x.n)} <span class="free">Free</span>`:esc(x.n)).join(', ')}</span></p>`).join('')}`:''}`;
     app.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>{   // switch that place off for good
       const s=f.find(x=>x.id===b.dataset.hide), g=groups().find(x=>x.key===gkey(s)), before=copy(g.entries), li=b.closest('li'), was=[...li.childNodes];
       if(g.on.length===1) setGroup(g,'off',g.ads); else S.services=S.services.filter(x=>x.id!==s.id);
