@@ -90,7 +90,10 @@ const APPS={ plex:'com.plexapp.android', iview:'au.net.abc.iview', disney:'com.d
   netflix:'com.netflix.ninja', hbo:'com.wbd.stream', apple:'com.apple.atve.androidtv.appletv' };
 const OTHER_APPS=[[/^9now/i,'au.com.ninenow.ctv'],[/^(10|tenplay|10 ?play)\b/i,'au.com.tenplay'],[/^7plus/i,'com.swm.live'],[/^channel 4/i,'com.channel4.ondemand'],
   [/^beamafilm/i,'com.beamafilm.tv'],[/^dropout/i,'com.collegehumor.chdropout'],[/^tubi/i,'com.tubitv'],[/^pluto/i,'tv.pluto.android']];
-const pkgOf=s=>s.rule?APPS[s.rule]:(OTHER_APPS.find(([r])=>r.test(s.name))||[])[1];
+// Apps picked on this TV for services the lists above don't cover, or get wrong: {service: package}
+let picked={}; try{ picked=JSON.parse(localStorage.getItem('tv-apps'))||{}; }catch(e){}
+const pickApp=(s,pkg)=>{ if(pkg) picked[gkey(s)]=pkg; else delete picked[gkey(s)]; try{ localStorage.setItem('tv-apps',JSON.stringify(picked)); }catch(e){} };
+const pkgOf=s=>picked[gkey(s)]||(s.rule?APPS[s.rule]:(OTHER_APPS.find(([r])=>r.test(s.name))||[])[1]);
 // WireGuard connections, by country. Any other country uses its two-letter code, such as "de".
 const TUNNEL={GB:'uk'}, tunnel=c=>TUNNEL[c]||c.toLowerCase();
 
@@ -99,11 +102,12 @@ async function linkTo(s,t){
   if(s.rule==='plex'){ const p=plexLib[t.type].get(t.id);
     return p?.key&&plexLib.server?`plex://libraries/${plexLib.server}/unmatched/${t.type==='tv'?'tv/':''}${encodeURIComponent('/library/metadata/'+p.key)}`:''; }
   if(s.rule==='youtube') return 'https://www.youtube.com/results?search_query='+encodeURIComponent(t.title+' '+t.year);
+  const takes={disney:/(^|\.)disneyplus\.com$/,stan:/^play\.stan\.com\.au$/,netflix:/^www\.netflix\.com$/,iview:/^iview\.abc\.net\.au$/,sbs:/^(www\.)?sbs\.com\.au$/,hbo:/^play\.(hbo)?max\.com$/,apple:/^tv\.apple\.com$/}[s.rule];
+  if(!takes&&s.rule!=='prime') return '';   // its app has no links we can use, so don't spend a lookup
   let l=''; try{ const r=await api('/links',{type:t.type,id:t.id}); l=r.links[s.country]?.[s.rule]||''; }catch(e){}
   const host=l&&new URL(l).hostname;
   if(s.rule==='prime'){ const a=l.match(/\/(?:detail|dp|product)\/([A-Z0-9]{8,})/); return a?'https://watch.amazon.com/detail?asin='+a[1]:host==='app.primevideo.com'||host==='watch.amazon.com'?l:''; }
-  const takes={disney:/(^|\.)disneyplus\.com$/,stan:/^play\.stan\.com\.au$/,netflix:/^www\.netflix\.com$/,iview:/^iview\.abc\.net\.au$/,sbs:/^(www\.)?sbs\.com\.au$/,hbo:/^play\.(hbo)?max\.com$/,apple:/^tv\.apple\.com$/}[s.rule];
-  return takes&&takes.test(host)?l:'';
+  return takes.test(host)?l:'';
 }
 
 /* ---------- talking to the Android side ---------- */
@@ -249,9 +253,10 @@ async function title(s){
     const len=type==='tv'?(d.number_of_seasons?d.number_of_seasons+' season'+(d.number_of_seasons===1?'':'s'):''):d.runtime?d.runtime+' min':'';
     app.innerHTML=`<div class="title">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc([facts(t),len,(d.genres||[]).map(g=>g.name).join(', ')].filter(Boolean).join(', '))}</p><p class="about">${esc(d.overview||'')}</p>
     ${f.length?`<div class="routes">${f.map(x=>`<button class="route ${cls(x)}" data-f="${esc(x.id)}" data-s="${esc(x.id)}"><b>${esc(label(x))}</b><span>${x.country===HOME?'No VPN':esc(country(x.country))+' VPN'}${x.status==='want'?', not subscribed':''}</span><span class="sea"></span></button>`).join('')}</div>`:'<p style="margin-bottom:12px">Not on any of your services right now.</p>'}
-    <button class="btn" data-f="wl"></button></div></div><div id="series"></div>`;
+    <div class="bar"><button class="btn" data-f="wl"></button>${f.filter((x,i)=>picked[gkey(x)]&&f.findIndex(y=>gkey(y)===gkey(x))===i).map(x=>`<button class="btn" data-f="app-${esc(gkey(x))}" data-app="${esc(x.id)}">Change the app for ${esc(x.name)}</button>`).join('')}</div></div></div><div id="series"></div>`;
     const wl=app.querySelector('[data-f=wl]'), lab=()=>wl.textContent=saved()?'Remove from watchlist':'Add to watchlist'; lab();
     wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===id)):[{...t,added:Date.now()},...S.watchlist]; save(); lab(); };
+    app.querySelectorAll('[data-app]').forEach(b=>b.onclick=()=>{ const x=f.find(y=>y.id===b.dataset.app); pickApp(x,''); whichAppAgain(x); });
     app.querySelectorAll('.route').forEach(b=>b.onclick=()=>watch(f.find(x=>x.id===b.dataset.s),t)); settle();
     if(type==='tv'&&f.length) seasonsOn(id,d.seasons,f).then(said=>{ if(me===run) app.querySelectorAll('.route').forEach(b=>{ if(said[b.dataset.s]) $('.sea',b).textContent='. '+said[b.dataset.s]; }); });
     if(d.belongs_to_collection){ const c=await once('c/'+d.belongs_to_collection.id,()=>api('/collection/'+d.belongs_to_collection.id,{language:'en-AU'})); if(me!==run) return;
@@ -259,6 +264,10 @@ async function title(s){
       if(parts.length){ $('#series').innerHTML=`<h2>More in this series</h2><div class="row">${parts.map(card).join('')}</div>`; markAll($('#series'),list); if(screen().focus) settle(); } }
   }catch(e){ if(me===run&&!$('.title')){ app.innerHTML=`<p class="warn">${esc(e.message)}</p>`; settle(); } }
 }
+
+// Choosing again always asks, even if a name matches exactly, because that may be what went wrong.
+async function whichAppAgain(x){ if(!box?.apps) return show();
+  const apps=JSON.parse(box.apps()), v=await choose(`Which app is ${x.name}?`,apps.map(a=>[a.pkg,a.name])); if(v) pickApp(x,v); show(); }
 
 /* ---------- watching something ---------- */
 let watching=0;
@@ -270,9 +279,11 @@ async function watch(s,t){
   const me=++watching, spot=document.activeElement, stopped=()=>me!==watching;
   const close=()=>{ if(me===watching) watching++; over.hidden=true; over.onclick=over.oncancel=null; if(spot?.isConnected) go(spot); };
   const busy=(h,p)=>tell(h,p).then(v=>{ if(v==='cancel'&&!stopped()) close(); });
-  const pkg=pkgOf(s), at=s.country===HOME?'':country(s.country);
-  if(!pkg){ await tell(`Open ${s.name} yourself`,`This app doesn't know which app on the TV is ${s.name}.`,[['ok','OK']]); return close(); }
-  if(box&&!box.installed(pkg)){ const v=await tell(`${s.name} isn't on this TV`,'Install its app first, then try again.',[['store','Find it in the Play Store'],['cancel','Cancel']]); close(); if(v==='store') box.store(pkg); return; }
+  let pkg=pkgOf(s);
+  if(pkg&&box&&!box.installed(pkg)){
+    const v=await tell(`${s.name} isn't on this TV`,'Install its app first, then try again.',[['store','Find it in the Play Store'],...(box.apps?[['other','It\'s here under another name']]:[]),['cancel','Cancel']]);
+    if(v!=='other'){ close(); if(v==='store') box.store(pkg); return; } pkg=''; }
+  if(!pkg&&!(pkg=await whichApp(s))) return close();
   busy(`Opening ${s.name}`,'Getting ready…');
   const link=linkTo(s,t);                // looked up while the VPN is sorted out
   while(!await vpnTo(s.country,busy,stopped)){
@@ -285,6 +296,17 @@ async function watch(s,t){
   const r=box?box.open(pkg,uri):(console.log('open',pkg,uri),'ok');
   if(r!=='ok'){ await tell(`Couldn't open ${s.name}`,'Try opening it from the home screen.',[['ok','OK']]); return close(); }
   await sleep(1500); close();
+}
+/* Asks which app on the TV a service is, and remembers. Gives '' if they back out or go to install it. */
+async function whichApp(s){
+  if(!box?.apps){ await tell(`Open ${s.name} yourself`,`This app doesn't know which app on the TV is ${s.name}. Install the newest version of Where's It On? on this TV to be able to choose.`,[['ok','OK']]); return ''; }
+  const bare=x=>x.toLowerCase().replace(/[^\p{L}\p{N}]/gu,''), me=bare(s.name), apps=JSON.parse(box.apps());
+  const exact=apps.filter(a=>bare(a.name)===me); if(exact.length===1){ pickApp(s,exact[0].pkg); return exact[0].pkg; }
+  const words=s.name.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[], like=a=>{ const n=bare(a.name); return n&&(me.includes(n)||n.includes(me))?2:words.some(w=>n.includes(w))?1:0; };
+  apps.sort((a,b)=>like(b)-like(a)||a.name.localeCompare(b.name));     // likely ones first
+  const v=await choose(`Which app is ${s.name}?`,[...apps.map(a=>[a.pkg,a.name]),['','It isn\'t installed yet']]);
+  if(v===''){ box.find(s.name); return ''; }
+  if(v) pickApp(s,v); return v||'';
 }
 /* Gets the TV to appear in the right country. True once it does. */
 let vpnWhy='';

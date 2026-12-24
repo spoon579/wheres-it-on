@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -19,6 +20,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -26,6 +28,8 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Shows the TV version of the site and does the few things a web page can't:
@@ -189,6 +193,40 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean installed(String pkg) {
             return has(pkg);
+        }
+
+        /** The apps that can be opened on this TV, as [{"pkg":…,"name":…}] in name order. */
+        @JavascriptInterface
+        public String apps() {
+            PackageManager pm = getPackageManager();
+            Map<String, String> found = new TreeMap<>();        // "name, then package" -> package
+            Map<String, String> names = new TreeMap<>();
+            for (String kind : new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER}) {
+                for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(kind), 0)) {
+                    String pkg = r.activityInfo.packageName;
+                    if (pkg.equals(getPackageName()) || names.containsKey(pkg)) continue;
+                    String name = String.valueOf(r.activityInfo.applicationInfo.loadLabel(pm)).trim();
+                    names.put(pkg, name);
+                    found.put(name.toLowerCase() + "\n" + pkg, pkg);
+                }
+            }
+            JSONArray out = new JSONArray();
+            try {
+                for (String pkg : found.values()) out.put(new JSONObject().put("pkg", pkg).put("name", names.get(pkg)));
+            } catch (org.json.JSONException e) {
+                // Can't happen with plain text values.
+            }
+            return out.toString();
+        }
+
+        /** Searches the Play Store by name, for an app whose package isn't known. */
+        @JavascriptInterface
+        public void find(String name) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?c=apps&q=" + Uri.encode(name))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception e) {
+                // No Play Store on this device.
+            }
         }
 
         /** Opens an app, at a link if one is given and the app accepts it. */
