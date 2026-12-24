@@ -29,6 +29,8 @@ Each push to `main` deploys.
 - `src/worker.js`: passes `/api/*` to TMDB, adding the key
 - `src/access.js`: checks who is signed in
 - `src/person.js`: stores one person's services and watchlist (a Durable Object)
+- `src/library.js`: stores the list of what's on Plex
+- `server/plex-sync.py`: runs hourly on the home server and sends that list
 - `wrangler.jsonc`: Worker name, domain and settings
 
 Two runtime secrets are set on the Worker under Settings > Runtime variables and
@@ -37,6 +39,15 @@ secrets (not the Build section):
 - `TMDB_KEY`: the TMDB API key. It must never be committed here.
 - `ACCESS_AUD`: the Audience (AUD) tag of the app's Access application. Without it
   the app still works, but nothing syncs.
+
+## Plex
+
+"Redwood Plex" is the family Plex server. `server/plex-sync.py` reads its libraries
+and posts the list to `/api/plex`, signing in with a Cloudflare service token. The
+Access application needs a **Service Auth** policy that includes that token. The
+settings are described at the top of the script. The Plex token stays on the server.
+
+## Running locally
 
 To run it locally, put `TMDB_KEY=...` in a file called `.dev.vars` (ignored by
 git), then run `npx wrangler dev`.

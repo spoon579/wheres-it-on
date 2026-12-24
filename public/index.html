@@ -121,11 +121,13 @@ const RULES = {
   disney:/^disney ?(plus|\+)( with ads)?$/i, sbs:/^sbs on ?demand$/i,
   youtube:/^youtube( premium| free)?$/i, iplayer:/^bbc iplayer$/i,
   netflix:/^netflix( kids| (standard|basic))?( with ads)?$/i, stan:/^stan\.?$/i,
-  hbo:/^(hbo )?max$/i, apple:/^apple tv ?(\+|plus)?$/i };
+  plex:/^redwood plex$/i, hbo:/^(hbo )?max$/i, apple:/^apple tv ?(\+|plus)?$/i };
 // Services sold with and without ads, and how the ads version is named.
 const ADS = {netflix:/with ads$/i, prime:/with ads$/i};
 const USUAL = [HOME,'GB','US'];           // places always offered for a service
+const PLEX = {provider_id:-1, provider_name:'Redwood Plex'};   // our own server, not something TMDB lists
 const DEFAULTS = [
+  ['plex','Redwood Plex','AU','have'],
   ['iview','ABC iview','AU','have'],['disney','Disney+','AU','have'],['prime','Prime Video','AU','have'],
   ['sbs','SBS On Demand','AU','have'],['youtube','YouTube Premium','AU','have'],
   ['apple','Apple TV','AU','want'],['hbo','HBO Max','AU','want'],['netflix','Netflix','AU','want'],['stan','Stan','AU','want'],
@@ -264,13 +266,24 @@ function once(k,fn,mins=360){            // short-lived cache, failures are not 
   const h=memo.get(k); if(h&&Date.now()-h.t<mins*6e4) return h.p;
   const p=fn(); memo.set(k,{t:Date.now(),p}); p.catch(()=>memo.delete(k)); return p;
 }
-const offers=async t=>{ const [o]=await Promise.all([once(`p/${t.type}/${t.id}`,()=>api(`/${t.type}/${t.id}/watch/providers`).then(r=>r.results||{})),adLists()]); return o; };
+/* What's on the family Plex server. It's slotted into TMDB's answer as a free service at home,
+   so everything else treats it like any other. If it can't be loaded, the app carries on without it. */
+let plexLib={at:0,movie:new Map(),tv:new Map()}, plexTry=0, plexWait=null;
+function loadPlex(){
+  if(plexWait&&Date.now()-plexTry<(plexLib.at?1800e3:60e3)) return plexWait;
+  plexTry=Date.now();
+  return plexWait=api('/plex').then(r=>{ const l={at:r.at,movie:new Map(),tv:new Map()}; r.titles.forEach(t=>l[t.type]?.set(t.id,t)); plexLib=l; }).catch(()=>{});
+}
+const withPlex=(o,type,id,season)=>{ const t=plexLib[type]?.get(+id);
+  return !t||(season&&!t.seasons.includes(season))?o:{...o,[HOME]:{...o[HOME],free:[...(o[HOME]?.free||[]),PLEX]}}; };
+const offers=async t=>{ const [o]=await Promise.all([once(`p/${t.type}/${t.id}`,()=>api(`/${t.type}/${t.id}/watch/providers`).then(r=>r.results||{})),adLists(),loadPlex()]); return withPlex(o,t.type,t.id); };
 // To tell "not on the ads plan" from "this country has no ads plan", those countries' service lists are needed.
 const adLists=()=>Promise.all([...new Set(inUse().filter(s=>ADS[s.rule]).map(s=>s.country))].map(c=>providerList(c).catch(()=>{})));
 const lists={};                           // country -> its services, once loaded
 const providerList=c=>once('l/'+c,async()=>{
   const [m,t]=await Promise.all(['movie','tv'].map(x=>api('/watch/providers/'+x,{watch_region:c})));
   const all=new Map([...m.results,...t.results].map(p=>[p.provider_id,p.provider_name]));
+  if(c===HOME) all.set(PLEX.provider_id,PLEX.provider_name);
   return lists[c]=[...all].map(([id,name])=>({id,name})).sort(byName);
 });
 
@@ -301,8 +314,9 @@ function addPlace(g,c){
   const s={id:g.key+'-'+c,...(g.rule?{rule:g.rule}:{provider:g.provider}),name:g.name,country:c,status:g.status}; if(g.ads) s.ads=true;
   S.services.push(s);
 }
+const order=(a,b)=>rank(a)-rank(b)||(b.rule==='plex')-(a.rule==='plex')||byName(a,b);
 function live(){                          // what counts under the current filters
-  return inUse().filter(s=>(s.status==='have'||S.scope==='all')&&(S.via==='any'||s.country===S.via)).sort((a,b)=>rank(a)-rank(b)||byName(a,b));
+  return inUse().filter(s=>(s.status==='have'||S.scope==='all')&&(S.via==='any'||s.country===S.via)).sort(order);
 }
 const adsHere=s=>!!ADS[s.rule]&&(lists[s.country]||[]).some(p=>matches(s,p.id,p.name)&&ADS[s.rule].test(p.name.trim()));
 // '' = not there, 'all' = on every plan, 'full' = only on plans without ads
@@ -382,8 +396,14 @@ function makeFeed(list){
   const val=x=>sort.startsWith('pop')?x.popularity:sort.startsWith('vote')?x.vote_average:(x.release_date||x.first_air_date||'');
   const today=new Date().toLocaleDateString('en-CA'), seen=new Set();
   const srcs=[...new Set(list.map(s=>s.country))].map(c=>({c,buf:[],page:0,end:false}));
-  const refill=async s=>{ while(!s.buf.length&&!s.end){
-      if(!s.ids){ const pl=await providerList(s.c); s.ids=pl.filter(p=>list.some(x=>x.country===s.c&&matches(x,p.id,p.name)&&!(x.status==='have'&&x.ads&&adsHere(x)&&!ADS[x.rule].test(p.name.trim())))).map(p=>p.id); }
+  // Plex titles are already here, so filter and sort them to match what TMDB would do.
+  if(list.some(s=>s.rule==='plex')) srcs.push({plex:true,buf:[],end:false});
+  const fromPlex=()=>[...plexLib[type].values()].filter(t=>(!genre||t.genres.includes(+genre))&&(sort.startsWith('vote')?t.votes>=20:sort.startsWith('date')?t.date&&t.date<=today:true))
+    .map(t=>({id:t.id,title:t.title,release_date:t.date,poster_path:t.poster,popularity:t.popularity,vote_average:t.vote,vote_count:t.votes}))
+    .sort((a,b)=>val(a)<val(b)?1:val(a)>val(b)?-1:0);
+  const refill=async s=>{ if(s.plex&&!s.end){ s.end=true; await loadPlex(); s.buf=fromPlex(); }
+    while(!s.buf.length&&!s.end){
+      if(!s.ids){ const pl=await providerList(s.c); s.ids=pl.filter(p=>p.id>0&&list.some(x=>x.country===s.c&&matches(x,p.id,p.name)&&!(x.status==='have'&&x.ads&&adsHere(x)&&!ADS[x.rule].test(p.name.trim())))).map(p=>p.id); }
       if(!s.ids.length){ s.end=true; break; }
       const r=await api('/discover/'+type,{watch_region:s.c,with_watch_providers:s.ids.join('|'),with_watch_monetization_types:'flatrate|free|ads',
         with_genres:genre,sort_by:sort.startsWith('date')?date+'.desc':sort,page:++s.page,language:'en-AU',[date+'.lte']:today,'vote_count.gte':sort.startsWith('vote')?200:sort.startsWith('date')?5:''});
@@ -469,9 +489,9 @@ async function title(type,id){
   app.innerHTML='<button class="back" id="back">Back</button><div id="d"><p class="soft">Loading…</p></div>';
   $('#back').onclick=()=>cameFrom?history.back():location.hash='#/search';
   try{
-    const d=await once(`d/${type}/${id}`,()=>api(`/${type}/${id}`,{language:'en-AU',append_to_response:'credits,external_ids,watch/providers'})); await adLists(); if(me!==run)return;
-    const t=slim({...d,media_type:type}), o=d['watch/providers']?.results||{};
-    const all=inUse().sort((a,b)=>rank(a)-rank(b)||byName(a,b)), f=found(o,all), locked=all.filter(s=>plan(o,s)&&!f.some(x=>x.id===s.id));
+    const d=await once(`d/${type}/${id}`,()=>api(`/${type}/${id}`,{language:'en-AU',append_to_response:'credits,external_ids,watch/providers'})); await Promise.all([adLists(),loadPlex()]); if(me!==run)return;
+    const t=slim({...d,media_type:type}), o=withPlex(d['watch/providers']?.results||{},type,id);
+    const all=inUse().sort(order), f=found(o,all), locked=all.filter(s=>plan(o,s)&&!f.some(x=>x.id===s.id));
     const saved=()=>S.watchlist.some(x=>x.type===type&&x.id===t.id);
     const mine=groups();                  // services in use are shown above, or left out on purpose; ones that are off count as not yours
     const other=[{c:HOME,mode:'all'},...byHome(S.also)].map(({c,mode})=>[c,[...new Set(included(o[c]).filter(p=>!mine.some(g=>(g.status!=='off'||g.entries.some(s=>s.country===c&&s.blocked))&&matches(g,p.provider_id,p.provider_name))).map(p=>p.provider_name))].map(n=>({n,free:isFree(o[c],n)})).filter(x=>x.free||mode==='all').sort((a,b)=>b.free-a.free)]).filter(x=>x[1].length);   // free ones first
@@ -479,7 +499,7 @@ async function title(type,id){
     const imdb=d.external_ids?.imdb_id||d.imdb_id||'';
     const link=s=>{ const l=o[s.country]?.link; return l&&/^https:/.test(l)?l:'https://www.themoviedb.org/'+type+'/'+t.id+'/watch?locale='+s.country; };
     $('#d').innerHTML=`<div class="head">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc(facts)}<br>${esc((d.genres||[]).map(g=>g.name).join(', '))}</p>${/^tt\d+$/.test(imdb)?`<a class="imdb" href="https://www.imdb.com/title/${imdb}/" target="_blank" rel="noopener"><img src="imdb.svg" alt="View on IMDb" width="64" height="32"></a>`:''}</div></div>
-    ${f.length?`<ul class="routes">${f.map(s=>`<li><a class="${cls(s)}" data-s="${esc(s.id)}" href="${esc(link(s))}" target="_blank" rel="noopener"><b>${esc(label(s))}</b>${s.country===HOME?'No VPN':'Set VPN to '+esc(country(s.country))}${s.status==='want'?', not subscribed':''}<span class="sea"></span></a>${s.country===HOME?'':`<button class="hide" data-hide="${esc(s.id)}">Hide ${esc(s.name)} ${esc(country(s.country))}, it doesn't work for me</button>`}</li>`).join('')}</ul>`
+    ${f.length?`<ul class="routes">${f.map(s=>`<li><a class="${cls(s)}" data-s="${esc(s.id)}"${s.rule==='plex'?'':` href="${esc(link(s))}" target="_blank" rel="noopener"`}><b>${esc(label(s))}</b>${s.country===HOME?'No VPN':'Set VPN to '+esc(country(s.country))}${s.status==='want'?', not subscribed':''}<span class="sea"></span></a>${s.country===HOME?'':`<button class="hide" data-hide="${esc(s.id)}">Hide ${esc(s.name)} ${esc(country(s.country))}, it doesn't work for me</button>`}</li>`).join('')}</ul>`
       :`<p><strong>Not on any of your services right now.</strong> ${saved()?'':'Add it to your watchlist to check again later.'}</p>`}
     ${locked.map(s=>`<p class="soft">${esc(s.name)}${s.country===HOME?'':' '+esc(country(s.country))} has this, but not on the ads plan.</p>`).join('')}
     <button class="btn block" id="wl"></button>
@@ -499,7 +519,7 @@ async function title(type,id){
     if(d.belongs_to_collection) series(d.belongs_to_collection.id,t.id,all,me);
     if(type==='tv'&&f.length){            // different services often have different seasons
       const ns=(d.seasons||[]).map(s=>s.season_number).filter(n=>n>0); if(ns.length<2) return;
-      const per=await Promise.all(ns.map(n=>once(`se/${id}/${n}`,()=>api(`/tv/${id}/season/${n}/watch/providers`)).then(r=>({n,f:found(r.results||{},f)})).catch(()=>null)));
+      const per=await Promise.all(ns.map(n=>once(`se/${id}/${n}`,()=>api(`/tv/${id}/season/${n}/watch/providers`)).then(r=>({n,f:found(withPlex(r.results||{},'tv',id,n),f)})).catch(()=>null)));
       if(me!==run||per.includes(null)) return;
       f.forEach(s=>{ const have=per.filter(p=>p.f.some(x=>x.id===s.id)).map(p=>p.n); const a=[...app.querySelectorAll('[data-s]')].find(x=>x.dataset.s===s.id);
         if(have.length&&a) $('.sea',a).textContent=have.length===ns.length?'. All seasons':'. Season'+(have.length>1?'s ':' ')+ranges(have)+' of '+ns.length; });
@@ -507,6 +527,9 @@ async function title(type,id){
   }catch(e){ if(me===run) $('#d').innerHTML=errHTML(e); }
 }
 
+const plexNote=()=>{ if(!plexLib.at) return "Nothing has arrived from the Plex server yet.";
+  const n=(x,w)=>x.toLocaleString('en-AU')+' '+w+(x===1?'':'s'), old=Date.now()-plexLib.at>2*864e5;
+  return n(plexLib.movie.size,'movie')+' and '+n(plexLib.tv.size,'show')+'. '+(old?'Not updated since ':'Last updated ')+new Date(plexLib.at).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'.'; };
 let regions=null, spread=null;             // all countries; and which countries each service is in
 const loadSpread=()=>once('spread',async()=>{
   const r=await Promise.all(['movie','tv'].map(x=>api('/watch/providers/'+x)));
@@ -524,6 +547,7 @@ function services(note){
     ${seg(g.key,g.status,[['have','Have'],['want','Interested'],['off','Off']])}
     ${g.status==='off'?'':`<div class="places" role="group" aria-label="Where you watch ${esc(g.name)}">${shown.map(c=>`<button class="${c===HOME?'c-home':'c-vpn'}" data-c="${c}" aria-pressed="${on.includes(c)}">${esc(place(c))}</button>`).join('')}
       ${more.length?`<select data-add aria-label="Add a country for ${esc(g.name)}"><option value="">Other</option>${more.map(r=>`<option value="${esc(r.c)}">${esc(r.name)}</option>`).join('')}</select>`:''}</div>
+    ${g.rule==='plex'?`<p class="${plexLib.at&&Date.now()-plexLib.at<2*864e5?'soft':'warn'}">${plexNote()}</p>`:''}
     ${plans?`<label class="ads"><input type="checkbox" data-ads${g.ads?' checked':''}> My plan has ads</label>`:''}
     ${gone.length?`<p class="warn">TMDB has no ${esc(gone.map(country).join(' or '))} listings for ${esc(g.name)}, so it won't appear in results there.</p>`:''}`}
     ${note&&note.key===g.key?`<p class="warn" role="alert">${esc(note.text)}</p>`:''}</li>`; };
@@ -567,7 +591,7 @@ function services(note){
     else { S.also=S.also.filter(a=>a.c!==c); done('#kc'); } });
   if($('#kc')) $('#kc').onchange=e=>{ const c=e.target.value; if(!c) return; S.also=[...S.also.filter(a=>a.c!==c),{c,mode:'free'}]; done(`[data-k=${c}] [aria-pressed=true]`); };
   const need=[...new Set([...USUAL,...S.services.map(s=>s.country)])].filter(c=>!lists[c]);
-  if(need.length||!regions||!spread) Promise.all([loadSpread().catch(()=>{}),...need.map(c=>providerList(c).catch(()=>{})),
+  if(need.length||!regions||!spread||!plexWait) Promise.all([loadPlex(),loadSpread().catch(()=>{}),...need.map(c=>providerList(c).catch(()=>{})),
     once('regions',()=>api('/watch/providers/regions',{language:'en-AU'})).then(r=>{ regions=r.results.map(x=>({c:x.iso_3166_1,name:country(x.iso_3166_1)})).sort(byName); })
   ]).then(()=>{ spread=spread||[]; if(me===run&&!$('#ap input,#bk textarea')) redraw(); }).catch(e=>{ if(me===run) $('#ap').innerHTML=errHTML(e); });
   $('#ac').onchange=async e=>{ const c=e.target.value, ap=$('#ap'); if(!c){ ap.innerHTML=''; return; } ap.innerHTML='<p class="soft">Loading…</p>';

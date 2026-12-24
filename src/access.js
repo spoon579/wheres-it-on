@@ -19,7 +19,7 @@ async function signingKeys(team, refresh) {
   return cache.keys;
 }
 
-// Returns { email } or { reason }.
+// Returns { email } for a person, { service } for a script with a service token, or { reason }.
 export async function whoIs(request, env) {
   const team = String(env.ACCESS_TEAM_DOMAIN || '').trim();
   const wanted = String(env.ACCESS_AUD || '').split(/[\s,]+/).filter(Boolean);
@@ -35,13 +35,14 @@ export async function whoIs(request, env) {
   if (![].concat(claims.aud).some(a => wanted.includes(a))) return { reason: 'wrong-audience' };
   if (!(claims.exp > now - 30)) return { reason: 'expired' };
   if (claims.nbf && claims.nbf > now + 30) return { reason: 'not-yet-valid' };
-  if (!claims.email) return { reason: 'no-email' };
+  if (!claims.email && !claims.common_name) return { reason: 'no-email' };
   for (const refresh of [false, true]) {          // keys rotate, so look again once if unknown
     const jwk = (await signingKeys(team, refresh)).find(k => k.kid === header.kid);
     if (!jwk) continue;
     const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sig, new TextEncoder().encode(parts[0] + '.' + parts[1]));
-    return ok ? { email: String(claims.email).trim().toLowerCase() } : { reason: 'bad-signature' };
+    if (!ok) return { reason: 'bad-signature' };
+    return claims.email ? { email: String(claims.email).trim().toLowerCase() } : { service: String(claims.common_name) };
   }
   return { reason: 'unknown-key' };
 }
