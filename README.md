@@ -57,6 +57,8 @@ GitHub Actions builds it when `tv-app/` changes; the newest is `wheres-it-on-tv.
   with a **Bypass** policy. Everything under `/tv/api/` checks the TV's own token instead,
   apart from asking for a code and seeing which country the TV is in.
 - **Connecting**: the TV shows a code, and a signed-in person types it under Services > TVs.
+- **Services tab**: opens any service without choosing a title, switching the VPN if needed,
+  and can switch the VPN by itself.
 - **Which app is which**: the usual services are listed in `public/tv/index.html`. For any
   other, the TV asks which installed app it is, and remembers.
 - **VPN**: WireGuard connections are named `uk` and `us`, and by two-letter code for other

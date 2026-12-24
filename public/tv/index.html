@@ -55,6 +55,8 @@ h2{font-size:17px;font-weight:650;margin:14px 0 6px}
 .title h1{font-size:32px;line-height:1.1;font-weight:700;text-wrap:balance}
 .title .about{margin:8px 0 12px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:15px}
 .routes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:6px;margin:0 -6px}
+.btn[aria-current]{border-color:var(--home)}
 .route{padding:10px 14px;border-radius:6px;border:1.5px solid var(--c);color:var(--c)}
 .route.have{background:var(--c);color:var(--ink)}
 .route b{display:block;font-size:18px;line-height:1.2;font-weight:700}
@@ -144,7 +146,7 @@ addEventListener('keydown',e=>{
 
 /* ---------- screens ---------- */
 let run=0; const stack=[{name:'watchlist'}], screen=()=>stack[stack.length-1];
-const TABS=[['watchlist','Watchlist'],['search','Search'],['browse','Browse']];
+const TABS=[['watchlist','Watchlist'],['search','Search'],['browse','Browse'],['services','Services']];
 function remember(){ const f=document.activeElement?.dataset?.f; if(f){ screen().focus=f; screen().scroll=app.scrollTop; } }
 function open(s){ remember(); stack.push(s); show(); }
 function tab(name){ if(stack[0].name===name&&stack.length===1) return; stack.length=0; stack.push({name}); show(name); }
@@ -166,7 +168,7 @@ function show(onTab){
   head.innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}"${stack[0].name===k?' aria-current="page"':''}>${l}</button>`).join('')+`<p class="note" id="unsynced" hidden></p>`;
   head.onclick=e=>{ const b=e.target.closest('[data-tab]'); if(b) tab(b.dataset.tab); }; showSync();
   if(onTab) head.querySelector('[aria-current]').focus();
-  ({watchlist,search,browse,title})[s.name](s);
+  ({watchlist,search,browse,services,title})[s.name](s);
 }
 function route(){ remember(); const h=!parked&&head.contains(document.activeElement)&&document.activeElement.dataset.tab; show(h||undefined); }   // called when synced data changes
 const facts=t=>[t.type==='tv'?'TV':'Movie',t.year,t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
@@ -245,6 +247,26 @@ async function browse(s){
   settle();
 }
 
+const appFixes=l=>l.filter((x,i)=>picked[gkey(x)]&&l.findIndex(y=>gkey(y)===gkey(x))===i).map(x=>`<button class="btn" data-f="app-${esc(gkey(x))}" data-app="${esc(x.id)}">Change the app for ${esc(x.name)}</button>`).join('');
+const fixOn=l=>app.querySelectorAll('[data-app]').forEach(b=>b.onclick=()=>{ const x=l.find(y=>y.id===b.dataset.app); pickApp(x,''); whichAppAgain(x); });
+/* Every service, to open without choosing a title first, and the VPN on its own. */
+function services(){
+  const me=run, list=mine(), have=list.filter(x=>x.status==='have'), want=list.filter(x=>x.status!=='have'), cs=[...new Set(list.map(x=>x.country))].filter(c=>c!==HOME);
+  const tiles=l=>`<div class="tiles">${l.map(x=>`<button class="route ${cls(x)}" data-f="${esc(x.id)}" data-s="${esc(x.id)}"><b>${esc(x.name)}</b><span>${x.country===HOME?'No VPN':esc(country(x.country))+' VPN'}</span></button>`).join('')}</div>`;
+  app.innerHTML=(have.length?tiles(have):'<p style="margin:14px 0">No services are switched on. Turn some on in Services on your phone.</p>')+(want.length?`<h2>Not subscribed</h2>${tiles(want)}`:'')
+    +(cs.length?`<h2>VPN</h2><p class="soft" id="now">Checking where this TV appears to be…</p><div class="bar" style="margin-top:8px">${[HOME,...cs].map(c=>`<button class="btn" data-f="vpn-${c}" data-vpn="${c}">${c===HOME?'Off':esc(country(c))}</button>`).join('')}</div>`:'')
+    +(appFixes(list)?`<h2>Apps</h2><div class="bar" style="flex-wrap:wrap">${appFixes(list)}</div>`:'');
+  app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>watch(list.find(x=>x.id===b.dataset.s)).then(vpnNow)); fixOn(list);
+  app.querySelectorAll('[data-vpn]').forEach(b=>b.onclick=()=>switchTo(b.dataset.vpn).then(vpnNow));
+  settle(); vpnNow();
+}
+async function vpnNow(){                 // says where the TV appears to be, and marks that button
+  const me=run; if(!$('#now')) return; const c=await where(), el=$('#now'); if(me!==run||!el) return;
+  el.textContent=!c?"Couldn't check where this TV appears to be.":c===HOME?'Off. This TV appears to be in '+country(c)+'.':'On. This TV appears to be in '+(/^(GB|US)$/.test(c)?'the ':'')+country(c)+'.';
+  app.querySelectorAll('[data-vpn]').forEach(b=>{ if(b.dataset.vpn===c) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current'); });
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') setTimeout(vpnNow,500); });
+
 async function title(s){
   const me=run, {type,id}=s.t; if(!$('.title')) app.innerHTML='<p class="soft">Loading…</p>';
   try{
@@ -253,10 +275,10 @@ async function title(s){
     const len=type==='tv'?(d.number_of_seasons?d.number_of_seasons+' season'+(d.number_of_seasons===1?'':'s'):''):d.runtime?d.runtime+' min':'';
     app.innerHTML=`<div class="title">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc([facts(t),len,(d.genres||[]).map(g=>g.name).join(', ')].filter(Boolean).join(', '))}</p><p class="about">${esc(d.overview||'')}</p>
     ${f.length?`<div class="routes">${f.map(x=>`<button class="route ${cls(x)}" data-f="${esc(x.id)}" data-s="${esc(x.id)}"><b>${esc(label(x))}</b><span>${x.country===HOME?'No VPN':esc(country(x.country))+' VPN'}${x.status==='want'?', not subscribed':''}</span><span class="sea"></span></button>`).join('')}</div>`:'<p style="margin-bottom:12px">Not on any of your services right now.</p>'}
-    <div class="bar"><button class="btn" data-f="wl"></button>${f.filter((x,i)=>picked[gkey(x)]&&f.findIndex(y=>gkey(y)===gkey(x))===i).map(x=>`<button class="btn" data-f="app-${esc(gkey(x))}" data-app="${esc(x.id)}">Change the app for ${esc(x.name)}</button>`).join('')}</div></div></div><div id="series"></div>`;
+    <div class="bar"><button class="btn" data-f="wl"></button>${appFixes(f)}</div></div></div><div id="series"></div>`;
     const wl=app.querySelector('[data-f=wl]'), lab=()=>wl.textContent=saved()?'Remove from watchlist':'Add to watchlist'; lab();
     wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===id)):[{...t,added:Date.now()},...S.watchlist]; save(); lab(); };
-    app.querySelectorAll('[data-app]').forEach(b=>b.onclick=()=>{ const x=f.find(y=>y.id===b.dataset.app); pickApp(x,''); whichAppAgain(x); });
+    fixOn(f);
     app.querySelectorAll('.route').forEach(b=>b.onclick=()=>watch(f.find(x=>x.id===b.dataset.s),t)); settle();
     if(type==='tv'&&f.length) seasonsOn(id,d.seasons,f).then(said=>{ if(me===run) app.querySelectorAll('.route').forEach(b=>{ if(said[b.dataset.s]) $('.sea',b).textContent='. '+said[b.dataset.s]; }); });
     if(d.belongs_to_collection){ const c=await once('c/'+d.belongs_to_collection.id,()=>api('/collection/'+d.belongs_to_collection.id,{language:'en-AU'})); if(me!==run) return;
@@ -275,27 +297,37 @@ function tell(h,p,opts=[]){             // full-screen message, with buttons if 
   return new Promise(done=>{ over.innerHTML=`<div class="box"><h1>${esc(h)}</h1><p>${esc(p)}</p>${opts.map(([v,l])=>`<button class="btn" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
     over.hidden=false; over.onclick=e=>{ const b=e.target.closest('[data-v]'); if(b) done(b.dataset.v); }; over.oncancel=()=>done('cancel'); if(opts.length) go(over.querySelector('button')); else document.activeElement?.blur(); });
 }
-async function watch(s,t){
+function flow(){                         // one full-screen job at a time; Back cancels it
   const me=++watching, spot=document.activeElement, stopped=()=>me!==watching;
-  const close=()=>{ if(me===watching) watching++; over.hidden=true; over.onclick=over.oncancel=null; if(spot?.isConnected) go(spot); };
+  const close=()=>{ if(me===watching) watching++; over.hidden=true; over.onclick=over.oncancel=null; const b=spot?.isConnected?spot:spot?.dataset?.f&&[...app.querySelectorAll('[data-f]')].find(x=>x.dataset.f===spot.dataset.f); if(b) go(b); };
   const busy=(h,p)=>tell(h,p).then(v=>{ if(v==='cancel'&&!stopped()) close(); });
+  return {stopped,close,busy};
+}
+// Switches the VPN, offering to try again if it doesn't work. False means they gave up.
+async function vpnOrAsk(c,{stopped,busy},anyway){
+  while(!await vpnTo(c,busy,stopped)){
+    if(stopped()) return false;
+    const [h,p]=vpnTrouble(c), v=await tell(h,p,[['again','Try again'],...(anyway?[['open',anyway]]:[]),['cancel','Cancel']]);
+    if(stopped()||v==='cancel') return false; if(v==='open') return true;
+  }
+  return !stopped();
+}
+async function switchTo(c){ const f=flow(); f.busy('Checking the VPN',''); await vpnOrAsk(c,f); if(!f.stopped()) f.close(); }
+async function watch(s,t){               // with no title, just opens the service
+  const f=flow(), {stopped,close,busy}=f;
   let pkg=pkgOf(s);
   if(pkg&&box&&!box.installed(pkg)){
     const v=await tell(`${s.name} isn't on this TV`,'Install its app first, then try again.',[['store','Find it in the Play Store'],...(box.apps?[['other','It\'s here under another name']]:[]),['cancel','Cancel']]);
     if(v!=='other'){ close(); if(v==='store') box.store(pkg); return; } pkg=''; }
   if(!pkg&&!(pkg=await whichApp(s))) return close();
   busy(`Opening ${s.name}`,'Getting ready…');
-  const link=linkTo(s,t);                // looked up while the VPN is sorted out
-  while(!await vpnTo(s.country,busy,stopped)){
-    if(stopped()) return;
-    const [h,p]=vpnTrouble(s.country), v=await tell(h,p,[['again','Try again'],['open',`Open ${s.name} anyway`],['cancel','Cancel']]);
-    if(stopped()||v==='cancel') return close(); if(v==='open') break;
-  }
+  const link=t?linkTo(s,t):'';           // looked up while the VPN is sorted out
+  if(!await vpnOrAsk(s.country,f,`Open ${s.name} anyway`)){ if(!stopped()) close(); return; }
   const uri=await link; if(stopped()) return;
-  if(uri) busy(`Opening ${s.name}`,t.title); else { busy(`Opening ${s.name}`,`Look for “${t.title}” there. This service can't be opened at a title yet.`); await sleep(2500); if(stopped()) return; }
+  if(uri||!t) busy(`Opening ${s.name}`,t?t.title:''); else { busy(`Opening ${s.name}`,`Look for “${t.title}” there. This service can't be opened at a title yet.`); await sleep(2500); if(stopped()) return; }
   const r=box?box.open(pkg,uri):(console.log('open',pkg,uri),'ok');
   if(r!=='ok'){ await tell(`Couldn't open ${s.name}`,'Try opening it from the home screen.',[['ok','OK']]); return close(); }
-  await sleep(1500); close();
+  await sleep(1500); if(!stopped()) close();
 }
 /* Asks which app on the TV a service is, and remembers. Gives '' if they back out or go to install it. */
 async function whichApp(s){
