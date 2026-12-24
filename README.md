@@ -56,6 +56,8 @@ GitHub Actions builds it when `tv-app/` changes; the newest is `wheres-it-on-tv.
 - **Access**: a TV can't do the family login, so `/tv` needs its own Access application
   with a **Bypass** policy. Everything under `/tv/api/` checks the TV's own token instead,
   apart from asking for a code and seeing which country the TV is in.
+- **Installing**: `wheres-it-on.robsofficetips.com/tv/app` downloads the newest build, so it
+  can be installed with the Downloader app on the TV.
 - **Connecting**: the TV shows a code, and a signed-in person types it under Services > TVs.
 - **Services tab**: opens any service without choosing a title, switching the VPN if needed,
   and can switch the VPN by itself.
