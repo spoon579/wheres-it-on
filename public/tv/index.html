@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=960">
+<title>Where's It On? TV</title>
+<meta name="referrer" content="no-referrer">
+<style>
+/* Laid out for a 960 x 540 screen, which a TV shows at double size. Sizes look small on a computer. */
+@font-face{font-family:Gabarito;src:url(gabarito.woff2) format("woff2");font-weight:400 900}
+:root{--bg:#12343a;--raise:#1b454c;--line:#2d5a61;--text:#eef4ee;--soft:#a9c4c3;--home:#f7d26a;--vpn:#f3aecb;--ink:#12292d;--bad:#ffb59e}
+*{box-sizing:border-box;scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:400 16px/1.35 Gabarito,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left}
+:focus{outline:none}
+h1,h2,p{margin:0}
+body{display:grid;grid-template-rows:auto 1fr}
+header{display:flex;gap:8px;align-items:center;padding:20px 40px 10px}
+header button{padding:6px 16px;border-radius:6px;color:var(--soft);font-size:18px}
+header button[aria-current]{color:var(--text);font-weight:650;box-shadow:inset 0 -3px var(--home)}
+header button:focus{background:var(--text);color:var(--ink);box-shadow:none}
+header .note{margin-left:auto;color:var(--bad);font-size:13px;max-width:380px;text-align:right}
+#app{grid-row:2;min-height:0;overflow:auto;padding:8px 40px 40px;position:relative}
+h2{font-size:17px;font-weight:650;margin:14px 0 6px}
+.soft{color:var(--soft)}.warn{color:var(--bad)}
+.row{display:flex;gap:14px;overflow-x:auto;padding:6px;margin:0 -6px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:14px;padding:6px;margin:0 -6px}
+.card{width:112px;flex:none;border-radius:6px}
+.grid .card{width:auto}
+.card .poster{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;background:var(--raise);border-radius:5px}
+.card .nm{font-size:13px;line-height:1.2;margin-top:6px;height:2.4em;overflow:hidden;color:var(--soft)}
+.card:focus .poster{outline:4px solid var(--text);outline-offset:2px}
+.card:focus .nm{color:var(--text)}
+.card .tags{height:21px;margin-top:3px;display:flex;gap:4px;overflow:hidden}
+.t{font-size:12.5px;line-height:1;font-weight:650;padding:3px 5px;border-radius:3px;border:1px solid var(--c);color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.t.have{background:var(--c);color:var(--ink)}
+.t.more{border-color:transparent;color:var(--soft);padding-left:0;flex:none}
+.c-home{--c:var(--home)}.c-vpn{--c:var(--vpn)}
+.bar{display:flex;gap:10px;margin:2px 0 10px}
+.btn{padding:8px 14px;border-radius:6px;border:1.5px solid var(--line);background:var(--raise)}
+.btn b{font-weight:650}
+.btn:focus{background:var(--text);color:var(--ink);border-color:var(--text)}
+.btn:focus .soft{color:var(--ink)}
+.search{display:grid;grid-template-columns:234px 1fr;gap:28px;height:100%}
+.search .out{overflow:auto;padding:0 10px 20px;margin:0 -10px}
+.search .grid{grid-template-columns:repeat(5,1fr)}
+.typed{min-height:40px;font-size:22px;line-height:1.2;padding:6px 10px;border-radius:6px;background:var(--raise);border:1px solid var(--line);margin-bottom:10px;overflow-wrap:anywhere}
+.keys{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.keys button{height:34px;border-radius:5px;background:var(--raise);text-align:center;font-size:17px}
+.keys button.w{grid-column:span 2;font-size:14px}
+.keys button:focus{background:var(--text);color:var(--ink)}
+.title{display:grid;grid-template-columns:200px 1fr;gap:28px}
+.title>.poster{width:200px;aspect-ratio:2/3;object-fit:cover;border-radius:6px;background:var(--raise)}
+.title h1{font-size:32px;line-height:1.1;font-weight:700;text-wrap:balance}
+.title .about{margin:8px 0 12px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:15px}
+.routes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.route{padding:10px 14px;border-radius:6px;border:1.5px solid var(--c);color:var(--c)}
+.route.have{background:var(--c);color:var(--ink)}
+.route b{display:block;font-size:18px;line-height:1.2;font-weight:700}
+.route span{font-size:14px}
+.route:focus,.btn:focus,.keys button:focus{outline:3px solid var(--text);outline-offset:3px}
+#over{position:fixed;inset:0;background:#0b2227;display:grid;place-items:center;z-index:5}
+#over[hidden]{display:none}
+.box{width:520px;max-height:460px;overflow:auto;padding:4px}
+.box h1{font-size:28px;line-height:1.15;font-weight:700;margin-bottom:10px;text-wrap:balance}
+.box p{margin-bottom:12px}
+.box .btn{display:block;width:calc(100% - 8px);margin:0 4px 8px}
+.box .btn[aria-current]{border-color:var(--home)}
+.pair{display:grid;place-content:center;height:100%;text-align:center;gap:14px}
+.code{font-size:76px;line-height:1.1;font-weight:750;letter-spacing:.12em;margin-right:-.12em;color:var(--home)}
+</style>
+</head>
+<body>
+<header id="top" hidden></header>
+<main id="app"></main>
+<div id="over" hidden></div>
+<script>
+'use strict';
+// Set before the shared code loads, so it knows it's running on a TV.
+window.TV={ token:'', lost(){ if(!TV.token) return; TV.token=''; try{ localStorage.removeItem('tv-token'); }catch(e){} start(); } };
+try{ TV.token=localStorage.getItem('tv-token')||''; }catch(e){}
+</script>
+<script src="core.js"></script>
+<script>
+'use strict';
+/* ---------- which app is which ---------- */
+const APPS={ plex:'com.plexapp.android', iview:'au.net.abc.iview', disney:'com.disney.disneyplus', prime:'com.amazon.amazonvideo.livingroom',
+  sbs:'com.sbs.ondemand.tv', youtube:'com.google.android.youtube.tv', iplayer:'bbc.iplayer.android', stan:'au.com.stan.and',
+  netflix:'com.netflix.ninja', hbo:'com.wbd.stream', apple:'com.apple.atve.androidtv.appletv' };
+const OTHER_APPS=[[/^9now/i,'au.com.ninenow.ctv'],[/^(10|tenplay|10 ?play)\b/i,'au.com.tenplay'],[/^7plus/i,'com.swm.live'],[/^channel 4/i,'com.channel4.ondemand'],
+  [/^beamafilm/i,'com.beamafilm.tv'],[/^dropout/i,'com.collegehumor.chdropout'],[/^tubi/i,'com.tubitv'],[/^pluto/i,'tv.pluto.android']];
+const pkgOf=s=>s.rule?APPS[s.rule]:(OTHER_APPS.find(([r])=>r.test(s.name))||[])[1];
+// WireGuard connections, by country. Any other country uses its two-letter code, such as "de".
+const TUNNEL={GB:'uk'}, tunnel=c=>TUNNEL[c]||c.toLowerCase();
+
+/* The link that opens a title in a service's app, or '' if there isn't one we can use. */
+async function linkTo(s,t){
+  if(s.rule==='plex'){ const p=plexLib[t.type].get(t.id);
+    return p?.key&&plexLib.server?`plex://libraries/${plexLib.server}/unmatched/${t.type==='tv'?'tv/':''}${encodeURIComponent('/library/metadata/'+p.key)}`:''; }
+  if(s.rule==='youtube') return 'https://www.youtube.com/results?search_query='+encodeURIComponent(t.title+' '+t.year);
+  let l=''; try{ const r=await api('/links',{type:t.type,id:t.id}); l=r.links[s.country]?.[s.rule]||''; }catch(e){}
+  const host=l&&new URL(l).hostname;
+  if(s.rule==='prime'){ const a=l.match(/\/(?:detail|dp|product)\/([A-Z0-9]{8,})/); return a?'https://watch.amazon.com/detail?asin='+a[1]:host==='app.primevideo.com'||host==='watch.amazon.com'?l:''; }
+  const takes={disney:/(^|\.)disneyplus\.com$/,stan:/^play\.stan\.com\.au$/,netflix:/^www\.netflix\.com$/,iview:/^iview\.abc\.net\.au$/,sbs:/^(www\.)?sbs\.com\.au$/,hbo:/^play\.(hbo)?max\.com$/,apple:/^tv\.apple\.com$/}[s.rule];
+  return takes&&takes.test(host)?l:'';
+}
+
+/* ---------- talking to the Android side ---------- */
+const box=window.Native;                 // provided by the installed app; missing in a computer's browser
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const asks={}; let askNo=0;
+window.answer=(n,v)=>{ asks[n]?.(v); delete asks[n]; };
+const ask=(fn,ms)=>new Promise(r=>{ const n=++askNo; asks[n]=r; setTimeout(()=>answer(n,''),ms); fn(n); });
+// Asked from Android rather than the page, because a page can reuse a connection made before the VPN changed.
+const where=()=>box?ask(n=>box.where(n),6000):fetch('api/where').then(r=>r.json()).then(r=>r.country).catch(()=>'');
+
+/* ---------- moving around with the remote ---------- */
+const over=$('#over'), head=$('#top');
+const layer=()=>over.hidden?document.body:over;
+const spots=()=>[...layer().querySelectorAll('button')].filter(b=>b.offsetParent&&!b.disabled);
+function go(b){ if(!b) return; b.focus({preventScroll:true}); b.scrollIntoView({block:'center',inline:'center'}); }
+function move(dx,dy){
+  const cur=document.activeElement, all=spots(); if(!all.includes(cur)) return go(all.find(b=>app.contains(b))||all[0]);
+  const a=cur.getBoundingClientRect(), mx=a.left+a.width/2, my=a.top+a.height/2; let best=null, low=Infinity;
+  for(const b of all){ if(b===cur) continue; const r=b.getBoundingClientRect(), x=r.left+r.width/2-mx, y=r.top+r.height/2-my; let d;
+    if(dx){ if(x*dx<=2||r.bottom<=a.top+4||r.top>=a.bottom-4) continue; d=Math.abs(x)+Math.abs(y)*2; }        // sideways: same row only
+    else { if(y*dy<=2||(dy>0?r.top<a.bottom-8:r.bottom>a.top+8)) continue;
+      const gap=Math.max(0,r.left-a.right,a.left-r.right); d=(dy>0?r.top-a.bottom:a.top-r.bottom)*4+gap*2+Math.abs(x)*.5; }
+    if(d<low){ low=d; best=b; } }
+  if(best) go(best);
+}
+addEventListener('keydown',e=>{
+  parked=false;
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(d){ e.preventDefault(); move(...d); }
+  else if(e.key==='Escape'||(e.key==='Backspace'&&!(screen().name==='search'&&over.hidden))){ e.preventDefault(); back(); }
+  else if(screen().name==='search'&&over.hidden&&!e.ctrlKey&&!e.metaKey&&(/^[\p{L}\p{N}' ]$/u.test(e.key)||e.key==='Backspace')&&!(e.key===' '&&!query)){ e.preventDefault(); type(e.key==='Backspace'?'del':e.key); }
+});
+
+/* ---------- screens ---------- */
+let run=0; const stack=[{name:'watchlist'}], screen=()=>stack[stack.length-1];
+const TABS=[['watchlist','Watchlist'],['search','Search'],['browse','Browse']];
+function remember(){ const f=document.activeElement?.dataset?.f; if(f){ screen().focus=f; screen().scroll=app.scrollTop; } }
+function open(s){ remember(); stack.push(s); show(); }
+function tab(name){ if(stack[0].name===name&&stack.length===1) return; stack.length=0; stack.push({name}); show(name); }
+function back(){
+  if(!over.hidden){ over.dispatchEvent(new Event('cancel')); return; }
+  if(stack.length>1){ stack.pop(); return show(); }
+  if(TV.token&&!head.contains(document.activeElement)) return go(head.querySelector('[aria-current]'));   // first press: up to the menu
+  if(TV.token&&stack[0].name!=='watchlist') return tab('watchlist');
+  if(box) box.exit();
+}
+window.onBack=back;
+let parked=false;                        // the highlight is only on the menu because the screen was still empty
+const settle=()=>{                       // put the highlight back where it was
+  const want=screen().focus, b=want&&[...app.querySelectorAll('[data-f]')].find(x=>x.dataset.f===want);
+  if(b) go(b); else if(!app.contains(document.activeElement)&&(parked||!head.contains(document.activeElement))){ const first=app.querySelector('button'); parked=!first; go(first||head.querySelector('[aria-current]')); } };
+function show(onTab){
+  run++; const s=screen(); head.hidden=!TV.token;
+  if(!TV.token) return connect();
+  head.innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}"${stack[0].name===k?' aria-current="page"':''}>${l}</button>`).join('')+`<p class="note" id="unsynced" hidden></p>`;
+  head.onclick=e=>{ const b=e.target.closest('[data-tab]'); if(b) tab(b.dataset.tab); }; showSync();
+  if(onTab) head.querySelector('[aria-current]').focus();
+  ({watchlist,search,browse,title})[s.name](s);
+}
+function route(){ remember(); const h=!parked&&head.contains(document.activeElement)&&document.activeElement.dataset.tab; show(h||undefined); }   // called when synced data changes
+const facts=t=>[t.type==='tv'?'TV':'Movie',t.year,t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
+const card=t=>`<button class="card" data-f="${t.type}/${t.id}" data-t='${esc(JSON.stringify(slim(t)))}'>${img(t.poster)}<div class="nm">${esc(t.title)}</div><div class="tags"></div></button>`;
+app.addEventListener('click',e=>{ const b=e.target.closest('.card[data-t]'); if(b){ const t=JSON.parse(b.dataset.t); open({name:'title',t}); } });
+const mine=()=>inUse().sort(order);
+function mark(el,f){ const s=f[0]; $('.tags',el).innerHTML=s?`<span class="t ${cls(s)}">${esc(s.name)}${s.country===HOME?'':' '+esc(country(s.country))}</span>${f.length>1?`<span class="t more">+${f.length-1}</span>`:''}`:''; }
+async function markAll(root,list=mine()){ const me=run; await Promise.all([...root.querySelectorAll('.card[data-t]')].map(async el=>{ try{ const f=found(await offers(JSON.parse(el.dataset.t)),list); if(me===run) mark(el,f); }catch(e){} })); }
+
+function connect(){
+  const me=run; stack.length=1; over.hidden=true;
+  const ask=async body=>{ const r=await fetch('api/pair',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}); const j=await r.json(); if(!r.ok) throw Error(j.error); return j; };
+  (async()=>{ while(me===run){
+    try{
+      const p=await ask({}); if(me!==run) return;
+      app.innerHTML=`<div class="pair"><h1 style="font-size:28px">Connect this TV</h1><p>On your phone, open Where's It On? and go to Services, then TVs.<br>Type this code:</p><div class="code">${esc(p.code)}</div><p class="soft">It will use the services and watchlist of whoever types it.</p></div>`;
+      for(let i=0;i<p.minutes*20-2&&me===run;i++){ await sleep(3000); let c; try{ c=await ask({secret:p.secret}); }catch(e){ continue; }
+        if(me!==run) return; if(c.status==='expired') break;
+        if(c.status==='connected'){ TV.token=c.token; try{ localStorage.setItem('tv-token',c.token); }catch(e){} stack.length=0; stack.push({name:'watchlist'}); show(); sync(); return; } }
+    }catch(e){ if(me!==run) return; app.innerHTML=`<div class="pair"><h1 style="font-size:28px">Connect this TV</h1><p class="warn">Couldn't reach Where's It On? Check the TV's internet connection. Trying again…</p></div>`; await sleep(5000); }
+  } })();
+}
+
+async function watchlist(){
+  const me=run; if(!app.querySelector('.row')) app.innerHTML='<p class="soft">Checking where everything is…</p>';
+  look(2000);
+  if(!S.watchlist.length){ app.innerHTML='<p style="margin-top:14px">Your watchlist is empty. Add movies and shows here or on your phone, and they\'ll appear with where to watch them.</p>'; settle(); return; }
+  const list=mine(), rows=await Promise.all(S.watchlist.map(async t=>{ try{ return {t,f:found(await offers(t),list)}; }catch(e){ return {t,err:e}; } }));
+  if(me!==run) return;
+  const groups=[['Watch now, no VPN',r=>r.f?.[0]&&rank(r.f[0])===0],['Watch with the VPN',r=>r.f?.[0]&&rank(r.f[0])===1],["On services you're interested in",r=>r.f?.[0]&&rank(r.f[0])>1],['Not available right now',r=>r.f&&!r.f.length],["Couldn't check",r=>r.err]];
+  app.innerHTML=groups.map(([h,fn])=>{ const g=rows.filter(fn); return g.length?`<h2>${h}</h2><div class="row">${g.map(r=>card(r.t)).join('')}</div>`:''; }).join('');
+  rows.forEach(r=>r.f&&mark([...app.querySelectorAll('.card')].find(c=>c.dataset.f===r.t.type+'/'+r.t.id),r.f)); settle();
+}
+
+let results=[], typeTimer;
+function type(k){ query=k==='del'?query.slice(0,-1):k==='clear'?'':(query+k).slice(0,60); $('.typed').textContent=query; clearTimeout(typeTimer); typeTimer=setTimeout(find,450); }
+async function find(){
+  if(screen().name!=='search') return; const me=run, q=query.trim(), out=$('.out'); if(!q){ results=[]; out.innerHTML='<p class="soft">Choose letters to search for a movie or show.</p>'; return; }
+  try{ const r=await once('s/'+q,()=>api('/search/multi',{query:q,language:'en-AU'}),30); if(me!==run||q!==query.trim()) return;
+    results=r.results.filter(x=>x.media_type==='movie'||x.media_type==='tv').map(slim);
+    out.innerHTML=results.length?`<div class="grid">${results.map(card).join('')}</div>`:`<p>Nothing found for “${esc(q)}”.</p>`; markAll(out);
+  }catch(e){ if(me===run) out.innerHTML=`<p class="warn">${esc(e.message)}</p>`; }
+}
+function search(){
+  app.innerHTML=`<div class="search"><div><div class="typed" aria-live="polite">${esc(query)}</div><div class="keys">${[...'abcdefghijklmnopqrstuvwxyz0123456789'].map(c=>`<button data-f="k${c}" data-k="${c}">${c}</button>`).join('')}<button class="w" data-f="ksp" data-k=" ">Space</button><button class="w" data-f="kdel" data-k="del">Delete</button><button class="w" data-f="kclr" data-k="clear">Clear</button></div></div><div class="out"></div></div>`;
+  $('.keys').onclick=e=>{ const b=e.target.closest('button'); if(b) type(b.dataset.k); };
+  find().then(settle); if(!screen().focus) settle();
+}
+
+function choose(heading,opts,now){       // a list to pick from; gives undefined if they press Back
+  return new Promise(done=>{ const from=document.activeElement;
+    over.innerHTML=`<div class="box"><h1>${esc(heading)}</h1>${opts.map(([v,l],i)=>`<button class="btn" data-i="${i}"${v===now?' aria-current="true"':''}>${esc(l)}</button>`).join('')}</div>`;
+    over.hidden=false; const end=v=>{ over.hidden=true; over.onclick=over.oncancel=null; if(from?.isConnected) go(from); done(v); };
+    over.onclick=e=>{ const b=e.target.closest('[data-i]'); if(b) end(opts[b.dataset.i][0]); }; over.oncancel=()=>end(undefined);
+    go(over.querySelector('[aria-current]')||over.querySelector('button')); });
+}
+async function browse(s){
+  const me=run, have=mine().filter(x=>x.status==='have'), nm=x=>x.name+(x.country===HOME?'':' '+country(x.country));
+  if(!have.some(x=>x.id===B.svc)) B.svc='';
+  const pick=have.filter(x=>!B.svc||x.id===B.svc), sorts=[['popularity.desc','Most popular'],['vote_average.desc','Highest rated'],['date','Newest']];
+  let genres=[]; try{ genres=(await once('g/'+B.type,()=>api(`/genre/${B.type}/list`,{language:'en-AU'}))).genres.map(g=>[String(g.id),g.name]); }catch(e){}
+  if(me!==run) return; if(!genres.some(g=>g[0]===B.genre)) B.genre='';
+  const svcs=[['','All services'],...have.map(x=>[x.id,nm(x)])], gs=[['','All genres'],...genres], of=(l,v)=>l.find(x=>x[0]===v)[1];
+  app.innerHTML=`<div class="bar"><button class="btn" data-f="type">${B.type==='tv'?'TV shows':'Movies'}</button><button class="btn" data-f="svc">${esc(of(svcs,B.svc))}</button><button class="btn" data-f="genre">${esc(of(gs,B.genre))}</button><button class="btn" data-f="sort">${esc(of(sorts,B.sort))}</button></div><div class="grid"></div><p class="soft" id="end">Loading…</p>`;
+  const again=()=>{ s.focus=document.activeElement?.dataset?.f; feed=null; show(); };
+  $('.bar').onclick=async e=>{ const k=e.target.closest('button')?.dataset.f; if(!k) return;
+    if(k==='type'){ B.type=B.type==='tv'?'movie':'tv'; return again(); }
+    const [h,l,p]={svc:['Service',svcs,'svc'],genre:['Genre',gs,'genre'],sort:['Sort by',sorts,'sort']}[k], v=await choose(h,l,B[p]); if(v!==undefined&&v!==B[p]){ B[p]=v; again(); } };
+  if(!pick.length){ $('#end').textContent='No services are switched on. Turn some on in Services on your phone.'; settle(); return; }
+  const grid=$('.grid',app), add=ts=>{ grid.insertAdjacentHTML('beforeend',ts.map(card).join('')); markAll(grid,pick); };
+  let busy=false; const more=async()=>{ if(busy||feed.done) return; busy=true;
+    try{ const got=await feed.more(28); if(me!==run) return; add(got); $('#end').textContent=feed.items.length?'':'Nothing matches. Try another genre or service.'; }
+    catch(e){ if(me===run) $('#end').textContent=e.message; } busy=false; };
+  grid.addEventListener('focusin',e=>{ if([...grid.children].indexOf(e.target.closest('.card'))>=grid.children.length-14) more(); });
+  if(feed?.items.length){ add(feed.items); $('#end').textContent=''; } else { feed=makeFeed(pick); more().then(()=>me===run&&settle()); }
+  settle();
+}
+
+async function title(s){
+  const me=run, {type,id}=s.t; if(!$('.title')) app.innerHTML='<p class="soft">Loading…</p>';
+  try{
+    const d=await once(`d/${type}/${id}`,()=>api(`/${type}/${id}`,{language:'en-AU',append_to_response:'credits,external_ids,watch/providers'})); await Promise.all([adLists(),loadPlex()]); if(me!==run) return;
+    const t=slim({...d,media_type:type}), list=mine(), f=found(withPlex(d['watch/providers']?.results||{},type,id),list), saved=()=>S.watchlist.some(x=>x.type===type&&x.id===id);
+    const len=type==='tv'?(d.number_of_seasons?d.number_of_seasons+' season'+(d.number_of_seasons===1?'':'s'):''):d.runtime?d.runtime+' min':'';
+    app.innerHTML=`<div class="title">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc([facts(t),len,(d.genres||[]).map(g=>g.name).join(', ')].filter(Boolean).join(', '))}</p><p class="about">${esc(d.overview||'')}</p>
+    ${f.length?`<div class="routes">${f.map(x=>`<button class="route ${cls(x)}" data-f="${esc(x.id)}" data-s="${esc(x.id)}"><b>${esc(label(x))}</b><span>${x.country===HOME?'No VPN':esc(country(x.country))+' VPN'}${x.status==='want'?', not subscribed':''}</span><span class="sea"></span></button>`).join('')}</div>`:'<p style="margin-bottom:12px">Not on any of your services right now.</p>'}
+    <button class="btn" data-f="wl"></button></div></div><div id="series"></div>`;
+    const wl=app.querySelector('[data-f=wl]'), lab=()=>wl.textContent=saved()?'Remove from watchlist':'Add to watchlist'; lab();
+    wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===id)):[{...t,added:Date.now()},...S.watchlist]; save(); lab(); };
+    app.querySelectorAll('.route').forEach(b=>b.onclick=()=>watch(f.find(x=>x.id===b.dataset.s),t)); settle();
+    if(type==='tv'&&f.length) seasonsOn(id,d.seasons,f).then(said=>{ if(me===run) app.querySelectorAll('.route').forEach(b=>{ if(said[b.dataset.s]) $('.sea',b).textContent='. '+said[b.dataset.s]; }); });
+    if(d.belongs_to_collection){ const c=await once('c/'+d.belongs_to_collection.id,()=>api('/collection/'+d.belongs_to_collection.id,{language:'en-AU'})); if(me!==run) return;
+      const parts=(c.parts||[]).filter(p=>p.id!==id&&p.release_date).sort((a,b)=>a.release_date<b.release_date?-1:1).map(p=>slim({...p,media_type:'movie'}));
+      if(parts.length){ $('#series').innerHTML=`<h2>More in this series</h2><div class="row">${parts.map(card).join('')}</div>`; markAll($('#series'),list); if(screen().focus) settle(); } }
+  }catch(e){ if(me===run&&!$('.title')){ app.innerHTML=`<p class="warn">${esc(e.message)}</p>`; settle(); } }
+}
+
+/* ---------- watching something ---------- */
+let watching=0;
+function tell(h,p,opts=[]){             // full-screen message, with buttons if there are any
+  return new Promise(done=>{ over.innerHTML=`<div class="box"><h1>${esc(h)}</h1><p>${esc(p)}</p>${opts.map(([v,l])=>`<button class="btn" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
+    over.hidden=false; over.onclick=e=>{ const b=e.target.closest('[data-v]'); if(b) done(b.dataset.v); }; over.oncancel=()=>done('cancel'); if(opts.length) go(over.querySelector('button')); else document.activeElement?.blur(); });
+}
+async function watch(s,t){
+  const me=++watching, spot=document.activeElement, stopped=()=>me!==watching;
+  const close=()=>{ if(me===watching) watching++; over.hidden=true; over.onclick=over.oncancel=null; if(spot?.isConnected) go(spot); };
+  const busy=(h,p)=>tell(h,p).then(v=>{ if(v==='cancel'&&!stopped()) close(); });
+  const pkg=pkgOf(s), at=s.country===HOME?'':country(s.country);
+  if(!pkg){ await tell(`Open ${s.name} yourself`,`This app doesn't know which app on the TV is ${s.name}.`,[['ok','OK']]); return close(); }
+  if(box&&!box.installed(pkg)){ const v=await tell(`${s.name} isn't on this TV`,'Install its app first, then try again.',[['store','Find it in the Play Store'],['cancel','Cancel']]); close(); if(v==='store') box.store(pkg); return; }
+  busy(`Opening ${s.name}`,'Getting ready…');
+  const link=linkTo(s,t);                // looked up while the VPN is sorted out
+  while(!await vpnTo(s.country,busy,stopped)){
+    if(stopped()) return;
+    const [h,p]=vpnTrouble(s.country), v=await tell(h,p,[['again','Try again'],['open',`Open ${s.name} anyway`],['cancel','Cancel']]);
+    if(stopped()||v==='cancel') return close(); if(v==='open') break;
+  }
+  const uri=await link; if(stopped()) return;
+  if(uri) busy(`Opening ${s.name}`,t.title); else { busy(`Opening ${s.name}`,`Look for “${t.title}” there. This service can't be opened at a title yet.`); await sleep(2500); if(stopped()) return; }
+  const r=box?box.open(pkg,uri):(console.log('open',pkg,uri),'ok');
+  if(r!=='ok'){ await tell(`Couldn't open ${s.name}`,'Try opening it from the home screen.',[['ok','OK']]); return close(); }
+  await sleep(1500); close();
+}
+/* Gets the TV to appear in the right country. True once it does. */
+let vpnWhy='';
+async function vpnTo(c,busy,stopped){
+  if(await where()===c) return true; if(!box) return true;
+  let ready=box.vpnReady(); if(ready==='no-app'){ vpnWhy='no-app'; return false; }
+  if(ready==='no-permission'){ await ask(n=>box.askVpn(n),60000); if(stopped()) return false; if(box.vpnReady()!=='ok'){ vpnWhy='no-permission'; return false; } }
+  busy(c===HOME?'Turning off the VPN':'Switching the VPN to '+country(c),'This usually takes a few seconds.');
+  if(c===HOME) for(const x of new Set(['GB','US',...S.services.map(s=>s.country)])){ if(x!==HOME) box.vpnDown(tunnel(x)); } else box.vpnUp(tunnel(c));
+  for(let i=0;i<14;i++){ await sleep(1200); if(stopped()) return false; if(await where()===c) return true; }
+  vpnWhy='no-change'; return false;
+}
+function vpnTrouble(c){
+  if(vpnWhy==='no-app') return [c===HOME?'The VPN seems to be on':`Set your VPN to ${country(c)}`,`This TV doesn't seem to be in ${country(c)}. Change the VPN yourself, or install WireGuard so it can be done for you.`];
+  if(vpnWhy==='no-permission') return ['WireGuard needs your OK','This app isn\'t allowed to control WireGuard yet. Choose Try again, then Allow.'];
+  return c===HOME?['The VPN is still on','Turn off any other VPN app, such as Surfshark, then try again.']
+    :[`The VPN didn't switch to ${country(c)}`,`In WireGuard, check there's a connection called “${tunnel(c)}”, and that “Allow remote control apps” is ticked under Settings, Advanced. If another VPN app is on, turn it off.`];
+}
+
+/* ---------- start ---------- */
+function start(){ stack.length=0; stack.push({name:'watchlist'}); show(); if(TV.token) sync(true); }
+start();
+</script>
+</body>
+</html>

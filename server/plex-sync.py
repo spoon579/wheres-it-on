@@ -152,8 +152,9 @@ def main():
     except (FileNotFoundError, ValueError):
         cache = {}
 
-    wanted, unmatched = {}, []                # (kind, tmdb id) -> set of season numbers
+    wanted, keys, unmatched = {}, {}, []      # (kind, tmdb id) -> set of season numbers, and Plex key
     try:
+        server = plex.get('/identity').get('machineIdentifier', '')
         sections = [d for d in plex.get('/library/sections').get('Directory', [])
                     if d['type'] in ('movie', 'show') and (not only or d['title'].lower() in only)]
         found = []
@@ -180,6 +181,7 @@ def main():
             for (kind, item, seasons), tid in zip(found, ids):
                 if tid:
                     wanted.setdefault((kind, tid), set()).update(seasons)
+                    keys.setdefault((kind, tid), str(item.get('ratingKey', '')))
                 else:
                     unmatched.append(f"{item.get('title')} ({item.get('year', 'no year')})")
             looked_up = list(pool.map(lambda k: details(app, *k, cache), wanted))
@@ -192,8 +194,9 @@ def main():
     titles = []
     for (kind, tid), d in sorted(zip(wanted, looked_up), key=lambda x: x[0]):
         if d:
-            titles.append({**d, 'seasons': sorted(wanted[kind, tid])} if kind == 'tv' else d)
-    app.call('/plex', json.dumps(titles, separators=(',', ':')).encode())
+            t = {**d, 'key': keys[kind, tid]}         # Plex's own number for it, so the TV app can open it
+            titles.append({**t, 'seasons': sorted(wanted[kind, tid])} if kind == 'tv' else t)
+    app.call('/plex', json.dumps({'server': server, 'titles': titles}, separators=(',', ':')).encode())
     print(f"{time.strftime('%Y-%m-%d %H:%M')} sent {len(titles)} titles" + (f', {len(unmatched)} not recognised:' if unmatched else ''))
     for u in unmatched:
         print('  ' + u)

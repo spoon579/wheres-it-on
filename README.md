@@ -25,20 +25,40 @@ free ones.
 A Cloudflare Worker at wheres-it-on.robsofficetips.com, behind Cloudflare Access.
 Each push to `main` deploys.
 
-- `public/`: the app (one HTML page)
+- `public/index.html`: the phone app
+- `public/tv/`: the TV app's screens, and `core.js`, which both apps share
 - `src/worker.js`: passes `/api/*` to TMDB, adding the key
 - `src/access.js`: checks who is signed in
 - `src/person.js`: stores one person's services and watchlist (a Durable Object)
+- `src/devices.js`: connects TVs and remembers them
+- `src/links.js`: finds links that open a title in another service's app
+- `tv-app/`: the Android app that shows the TV screens
 - `src/library.js`: stores the list of what's on Plex
 - `server/plex-sync.py`: runs hourly on the home server and sends that list
 - `wrangler.jsonc`: Worker name, domain and settings
 
-Two runtime secrets are set on the Worker under Settings > Runtime variables and
+These runtime secrets are set on the Worker under Settings > Runtime variables and
 secrets (not the Build section):
 
 - `TMDB_KEY`: the TMDB API key. It must never be committed here.
 - `ACCESS_AUD`: the Audience (AUD) tag of the app's Access application. Without it
   the app still works, but nothing syncs.
+- `STREAMING_KEY` (optional): a key from developers.movieofthenight.com. With it, the
+  TV app can open many services at the exact title instead of at their home screen.
+
+## TV app
+
+A small Android app for Chromecast with Google TV. It shows `/tv/` from the site and adds
+what a web page can't do: opening other apps, and switching the WireGuard VPN by country.
+GitHub Actions builds it when `tv-app/` changes; the newest is `wheres-it-on-tv.apk` on the
+**TV app, latest build** release. Changes to the screens don't need a new install.
+
+- **Access**: a TV can't do the family login, so `/tv` needs its own Access application
+  with a **Bypass** policy. Everything under `/tv/api/` checks the TV's own token instead,
+  apart from asking for a code and seeing which country the TV is in.
+- **Connecting**: the TV shows a code, and a signed-in person types it under Services > TVs.
+- **VPN**: WireGuard connections are named `uk` and `us`, and by two-letter code for other
+  countries (`de`). In WireGuard, turn on "Allow remote control apps".
 
 ## Plex
 
