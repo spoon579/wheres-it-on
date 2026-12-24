@@ -294,7 +294,7 @@ function groups(){
 const inUse=()=>groups().filter(g=>g.status!=='off').flatMap(g=>g.on.map(s=>({...s,status:g.status,ads:g.ads})));
 function setGroup(g,status,ads){
   S.services=S.services.filter(s=>gkey(s)!==g.key||g.on.includes(s));
-  g.on.forEach(s=>{ s.status=status; if(ads) s.ads=true; else delete s.ads; });
+  g.on.forEach(s=>{ s.status=status; delete s.blocked; if(ads) s.ads=true; else delete s.ads; });
 }
 function addPlace(g,c){
   S.services=S.services.filter(s=>!(gkey(s)===g.key&&s.country===c));
@@ -473,8 +473,8 @@ async function title(type,id){
     const t=slim({...d,media_type:type}), o=d['watch/providers']?.results||{};
     const all=inUse().sort((a,b)=>rank(a)-rank(b)||byName(a,b)), f=found(o,all), locked=all.filter(s=>plan(o,s)&&!f.some(x=>x.id===s.id));
     const saved=()=>S.watchlist.some(x=>x.type===type&&x.id===t.id);
-    const mine=groups();                  // your own services are shown above, or hidden there on purpose
-    const other=[{c:HOME,mode:'all'},...byHome(S.also)].map(({c,mode})=>[c,[...new Set(included(o[c]).filter(p=>!mine.some(g=>(g.status!=='off'||c!==HOME)&&matches(g,p.provider_id,p.provider_name))).map(p=>p.provider_name))].map(n=>({n,free:isFree(o[c],n)})).filter(x=>x.free||mode==='all').sort((a,b)=>b.free-a.free)]).filter(x=>x[1].length);   // free ones first
+    const mine=groups();                  // services in use are shown above, or left out on purpose; ones that are off count as not yours
+    const other=[{c:HOME,mode:'all'},...byHome(S.also)].map(({c,mode})=>[c,[...new Set(included(o[c]).filter(p=>!mine.some(g=>(g.status!=='off'||g.entries.some(s=>s.country===c&&s.blocked))&&matches(g,p.provider_id,p.provider_name))).map(p=>p.provider_name))].map(n=>({n,free:isFree(o[c],n)})).filter(x=>x.free||mode==='all').sort((a,b)=>b.free-a.free)]).filter(x=>x[1].length);   // free ones first
     const facts=[type==='tv'?'TV':'Movie',t.year,type==='tv'?(d.number_of_seasons?d.number_of_seasons+(d.number_of_seasons===1?' season':' seasons'):''):(d.runtime?d.runtime+' min':''),t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
     const imdb=d.external_ids?.imdb_id||d.imdb_id||'';
     const link=s=>{ const l=o[s.country]?.link; return l&&/^https:/.test(l)?l:'https://www.themoviedb.org/'+type+'/'+t.id+'/watch?locale='+s.country; };
@@ -488,7 +488,8 @@ async function title(type,id){
     ${other.length?`<h2>Also streaming on</h2>${other.map(([c,n])=>`<p><strong>${esc(country(c))}:</strong> <span class="soft">${n.map(x=>x.free?`${esc(x.n)} <span class="free">Free</span>`:esc(x.n)).join(', ')}</span></p>`).join('')}`:''}`;
     app.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>{   // switch that place off for good
       const s=f.find(x=>x.id===b.dataset.hide), g=groups().find(x=>x.key===gkey(s)), before=copy(g.entries), li=b.closest('li'), was=[...li.childNodes];
-      if(g.on.length===1) setGroup(g,'off',g.ads); else S.services=S.services.filter(x=>x.id!==s.id);
+      if(g.on.length===1){ setGroup(g,'off',g.ads); S.services.find(x=>x.id===s.id).blocked=true; } else   // remember it was hidden, not just off
+         S.services=S.services.filter(x=>x.id!==s.id);
       feed=null; save();
       li.innerHTML=`<p class="soft">${esc(s.name)} ${esc(country(s.country))} is hidden for every title. You can turn it back on under Services. <button class="hide">Undo</button></p>`;
       const u=$('button',li); u.focus({preventScroll:true});
