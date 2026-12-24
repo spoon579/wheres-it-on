@@ -12,7 +12,7 @@ const ALLOWED = [
 const HOURS = 6;
 const problem = (status, error) => Response.json({ error }, { status, headers: { 'cache-control': 'no-store' } });
 
-const KEY = /^(s\/[\w-]{1,40}|w\/(movie|tv)\/\d{1,10})$/;
+const KEY = /^(s\/[\w-]{1,40}|w\/(movie|tv)\/\d{1,10}|c\/[A-Z]{2})$/;
 
 async function sync(request, env, url) {
   if (request.method !== 'POST') return problem(405, 'Only POST is supported.');

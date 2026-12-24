@@ -16,6 +16,10 @@ Services and watchlists belong to the signed-in person and sync between their
 devices. Changes made offline are kept and sent later. For each item, the latest
 change wins.
 
+Under "Also streaming on", a title's page always lists Australia in full. The
+Services page sets which other countries appear, each showing all services or only
+free ones.
+
 ## How it runs
 
 A Cloudflare Worker at wheres-it-on.robsofficetips.com, behind Cloudflare Access.

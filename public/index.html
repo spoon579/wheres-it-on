@@ -131,6 +131,9 @@ const DEFAULTS = [
   ['apple','Apple TV','AU','want'],['hbo','HBO Max','AU','want'],['netflix','Netflix','AU','want'],['stan','Stan','AU','want'],
   ['iplayer','BBC iPlayer','GB','have'],['youtube','YouTube Premium','US','have'],
 ].map(([rule,name,country,status])=>({id:rule+'-'+country,rule,name,country,status}));
+// Overseas countries listed under "Also streaming on", and whether to show everything there or only
+// free services. Home is always listed in full.
+const ALSO = [{c:'GB',mode:'all'},{c:'US',mode:'all'}];
 
 /* ---------- storage ---------- */
 const KEY='whereson';
@@ -145,12 +148,14 @@ function save(){ track(); store(); if(Object.keys(S.dirty).length){ clearTimeout
    Each service and saved title syncs separately. S.base is what was last known,
    S.dirty is what has changed here since, with the time it changed. */
 let pushTimer, syncing=null, syncAgain=false, syncNote='', lastT=0;
-const keyed=(sv,wl)=>Object.fromEntries([...sv.map(s=>['s/'+s.id,s]),...wl.map(t=>[`w/${t.type}/${t.id}`,t])]);
+const keyed=(sv,wl,al)=>Object.fromEntries([...sv.map(s=>['s/'+s.id,s]),...wl.map(t=>[`w/${t.type}/${t.id}`,t]),...al.map(a=>['c/'+a.c,a])]);
 const asText=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,JSON.stringify(v)]));
 const okService=s=>!!s&&/^[\w-]{1,40}$/.test(s.id)&&typeof s.name==='string'&&/^[A-Z]{2}$/.test(s.country)&&['have','want','off'].includes(s.status)&&(s.rule?Object.hasOwn(RULES,s.rule):Number.isInteger(s.provider))&&(s.ads===undefined||typeof s.ads==='boolean');
 const okTitle=t=>!!t&&/^(movie|tv)$/.test(t.type)&&Number.isInteger(t.id)&&typeof t.title==='string';
+const okCountry=a=>!!a&&/^[A-Z]{2}$/.test(a.c)&&a.c!==HOME&&['all','free'].includes(a.mode);
+const okItem=(k,v)=>k[0]==='s'?okService(v):k[0]==='c'?okCountry(v):okTitle(v);
 function track(first){
-  const cur=keyed(S.services,S.watchlist), t=first?1:(lastT=Math.max(Date.now(),lastT+1));
+  const cur=keyed(S.services,S.watchlist,S.also), t=first?1:(lastT=Math.max(Date.now(),lastT+1));
   for(const k in cur){ const j=JSON.stringify(cur[k]); if(j!==S.base[k]){ S.dirty[k]={t,v:copy(cur[k])}; S.base[k]=j; } }
   for(const k in S.base) if(!(k in cur)){ S.dirty[k]={t,v:null}; delete S.base[k]; }
 }
@@ -162,27 +167,31 @@ function repair(){
   for(const m of [S.base,S.dirty]) for(const k in m||{}) if(bad(k)) delete m[k];
   if(S.base&&S.dirty){ track(); store(); }
 }
+if(!S.also){                             // new setting: start from the defaults, without sending them as changes
+  S.also=copy(ALSO); if(S.base) Object.assign(S.base,asText(keyed([],[],ALSO)));
+}
 repair();
 if(!S.base||!S.dirty){                   // first run: offer what's here, but let already-synced data win
-  S.base=asText(keyed(DEFAULTS,[])); S.dirty={};
+  S.base=asText(keyed(DEFAULTS,[],ALSO)); S.dirty={};
   S.watchlist.forEach((t,i)=>{ t.added=t.added||Date.now()-i; });
   track(true); store();
 }
 function adopt(items){                   // the server's copy, plus anything not sent yet
-  const m=keyed(copy(DEFAULTS),[]), over=(k,v)=>{ if(v===null) delete m[k]; else if(k[0]==='s'?okService(v):okTitle(v)) m[k]=v; };
+  const m=keyed(copy(DEFAULTS),[],copy(ALSO)), over=(k,v)=>{ if(v===null) delete m[k]; else if(okItem(k,v)) m[k]=v; };
   for(const k in items) over(k,items[k]);
   for(const k in S.dirty) over(k,copy(S.dirty[k].v));
-  const was=JSON.stringify([S.services,S.watchlist]);
+  const was=JSON.stringify([S.services,S.watchlist,S.also]);
   S.services=Object.keys(m).filter(k=>k[0]==='s').map(k=>m[k]);
   S.watchlist=Object.keys(m).filter(k=>k[0]==='w').map(k=>m[k]).sort((a,b)=>(b.added||0)-(a.added||0));
+  S.also=Object.keys(m).filter(k=>k[0]==='c').map(k=>m[k]);
   S.base=asText(m);
-  return was!==JSON.stringify([S.services,S.watchlist]);
+  return was!==JSON.stringify([S.services,S.watchlist,S.also]);
 }
 async function sync(quiet){
   if(syncing){ syncAgain=true; return syncing; }
   clearTimeout(pushTimer);
   return syncing=(async()=>{
-    const every=copy(S.dirty), fine=([k,c])=>c.v===null||(k[0]==='s'?okService(c.v):okTitle(c.v));
+    const every=copy(S.dirty), fine=([k,c])=>c.v===null||okItem(k,c.v);
     const sent=Object.fromEntries(Object.entries(every).filter(fine)), stuck=Object.keys(every).length-Object.keys(sent).length;   // one bad item mustn't hold up the rest
     const body=JSON.stringify({user:S.user||'',changes:sent});
     try{
@@ -221,6 +230,7 @@ const $=(s,r=document)=>r.querySelector(s), app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let regionNames; try{ regionNames=new Intl.DisplayNames(['en-AU'],{type:'region'}); }catch(e){}
 const country=c=>SHORT[c]||(regionNames&&regionNames.of(c))||c;
+const byHome=l=>[...l].sort((a,b)=>(b.c===HOME)-(a.c===HOME)||country(a.c).localeCompare(country(b.c)));
 const byName=(a,b)=>a.name.localeCompare(b.name);
 const img=(p,w=185)=>p?`<img class="poster" loading="lazy" alt="" src="https://image.tmdb.org/t/p/w${w}${esc(p)}">`:'<span class="poster"></span>';
 // TMDB's own "type" on a show means Scripted, Miniseries and so on, so only trust ours
@@ -463,9 +473,8 @@ async function title(type,id){
     const t=slim({...d,media_type:type}), o=d['watch/providers']?.results||{};
     const all=inUse().sort((a,b)=>rank(a)-rank(b)||byName(a,b)), f=found(o,all), locked=all.filter(s=>plan(o,s)&&!f.some(x=>x.id===s.id));
     const saved=()=>S.watchlist.some(x=>x.type===type&&x.id===t.id);
-    const cs=[...new Set([HOME,...all.map(s=>s.country)])];
     const mine=groups();                  // your own services are shown above, or hidden there on purpose
-    const other=cs.map(c=>[c,[...new Set(included(o[c]).filter(p=>!mine.some(g=>(g.status!=='off'||c!==HOME)&&matches(g,p.provider_id,p.provider_name))).map(p=>p.provider_name))].map(n=>({n,free:isFree(o[c],n)})).sort((a,b)=>b.free-a.free)]).filter(x=>x[1].length);   // free ones first
+    const other=[{c:HOME,mode:'all'},...byHome(S.also)].map(({c,mode})=>[c,[...new Set(included(o[c]).filter(p=>!mine.some(g=>(g.status!=='off'||c!==HOME)&&matches(g,p.provider_id,p.provider_name))).map(p=>p.provider_name))].map(n=>({n,free:isFree(o[c],n)})).filter(x=>x.free||mode==='all').sort((a,b)=>b.free-a.free)]).filter(x=>x[1].length);   // free ones first
     const facts=[type==='tv'?'TV':'Movie',t.year,type==='tv'?(d.number_of_seasons?d.number_of_seasons+(d.number_of_seasons===1?' season':' seasons'):''):(d.runtime?d.runtime+' min':''),t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
     const imdb=d.external_ids?.imdb_id||d.imdb_id||'';
     const link=s=>{ const l=o[s.country]?.link; return l&&/^https:/.test(l)?l:'https://www.themoviedb.org/'+type+'/'+t.id+'/watch?locale='+s.country; };
@@ -522,6 +531,9 @@ function services(note){
   <ul class="services">${gs.map(row).join('')}</ul>
   <h2>Add a service</h2><p class="soft">Any service in any country.</p>
   <select id="ac" aria-label="Country"><option value="">Choose a country</option>${[...(regions||[])].sort((a,b)=>(b.c===HOME)-(a.c===HOME)).map(r=>`<option value="${esc(r.c)}">${esc(r.name)}</option>`).join('')}</select><div id="ap"></div>
+  <h2>Also streaming on</h2><p class="soft">Each title's page also lists services you don't have. ${esc(country(HOME))} is always listed in full, with free services marked. Add any other countries you want${regions?` (${regions.length-regions.filter(r=>r.c===HOME).length} available)`:''}, showing everything or only what's free.</p>
+  <ul class="services">${byHome(S.also).map(a=>`<li data-k="${a.c}"><div class="t"><span>${esc(country(a.c))}</span><button data-rm aria-label="Remove ${esc(country(a.c))}">Remove</button></div>${seg('mode',a.mode,[['all','All'],['free','Free only']])}</li>`).join('')}</ul>
+  ${regions?`<select id="kc" aria-label="Add a country to this list" style="margin-top:12px"><option value="">Add a country</option>${regions.filter(r=>r.c!==HOME&&!S.also.some(a=>a.c===r.c)).map(r=>`<option value="${esc(r.c)}">${esc(r.name)}</option>`).join('')}</select>`:''}
   <h2>Backup</h2><p class="soft">Copy your services and watchlist as text, to keep a spare or give someone a starting point.</p>
   <div class="row"><button class="btn" id="cp">Copy backup</button><button class="btn" id="rs">Restore backup</button></div><div id="bk" aria-live="polite" style="margin-top:12px"></div>
   <p class="note">Streaming availability data is from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
@@ -549,6 +561,10 @@ function services(note){
         try{ if(!(await providerList(c)).some(p=>matches(g,p.id,p.name))) msg=`TMDB doesn't list ${g.name} in ${country(c)}.`; }catch(x){ msg=x.message; }
         if(me!==run) return; if(msg) return redraw(at+'[data-add]',{key:g.key,text:msg}); addPlace(now()||g,c); done(at+`[data-c=${c}]`); } };
   });
+  app.querySelectorAll('[data-k]').forEach(li=>li.onclick=e=>{ const b=e.target.closest('button'), c=li.dataset.k; if(!b) return;
+    if(b.dataset.v){ S.also=S.also.map(a=>a.c===c?{c,mode:b.dataset.v}:a); done(`[data-k=${c}] [data-v=${b.dataset.v}]`); }
+    else { S.also=S.also.filter(a=>a.c!==c); done('#kc'); } });
+  if($('#kc')) $('#kc').onchange=e=>{ const c=e.target.value; if(!c) return; S.also=[...S.also.filter(a=>a.c!==c),{c,mode:'free'}]; done(`[data-k=${c}] [aria-pressed=true]`); };
   const need=[...new Set([...USUAL,...S.services.map(s=>s.country)])].filter(c=>!lists[c]);
   if(need.length||!regions||!spread) Promise.all([loadSpread().catch(()=>{}),...need.map(c=>providerList(c).catch(()=>{})),
     once('regions',()=>api('/watch/providers/regions',{language:'en-AU'})).then(r=>{ regions=r.results.map(x=>({c:x.iso_3166_1,name:country(x.iso_3166_1)})).sort(byName); })
@@ -562,12 +578,12 @@ function services(note){
         const g=groups().find(x=>x.key===key)||{key,rule,provider:p.id,name:rule?DEFAULTS.find(d=>d.rule===rule).name:p.name,status:'have'};
         addPlace(g,c); feed=null; save(); services(); const li=[...app.querySelectorAll('[data-g]')].find(l=>l.dataset.g===key); li&&li.scrollIntoView({block:'center'}); };
     }catch(x){ ap.innerHTML=errHTML(x); } };
-  $('#cp').onclick=async()=>{ const txt=JSON.stringify({services:S.services,watchlist:S.watchlist});
+  $('#cp').onclick=async()=>{ const txt=JSON.stringify({services:S.services,watchlist:S.watchlist,also:S.also});
     try{ await navigator.clipboard.writeText(txt); $('#bk').textContent='Backup copied. Paste it into a note to keep it.'; }catch(e){ $('#bk').innerHTML='<p>Select and copy this text:</p><textarea rows="5" readonly></textarea>'; $('#bk textarea').value=txt; } };
   $('#rs').onclick=()=>{ $('#bk').innerHTML='<label class="f" for="bt">Paste your backup. It replaces the services and watchlist here.</label><textarea id="bt" rows="5"></textarea><button class="btn main block" id="bg">Restore backup</button><div id="be"></div>';
     $('#bg').onclick=()=>{ try{ const b=JSON.parse($('#bt').value);
 const ok=Array.isArray(b.services)&&Array.isArray(b.watchlist)&&b.services.every(okService)&&b.watchlist.every(t=>!!t&&Number.isInteger(t.id)&&typeof t.title==='string'); if(!ok) throw 0;
-      S.services=b.services; S.watchlist=b.watchlist; repair(); feed=null; save(); services(); $('#bk').textContent='Backup restored.'; }catch(e){ $('#be').innerHTML='<p class="warn" style="margin-top:10px">That isn\'t a complete backup. Copy all of the text and paste it again.</p>'; } }; };
+      S.services=b.services; S.watchlist=b.watchlist; if(Array.isArray(b.also)&&b.also.every(okCountry)) S.also=b.also; repair(); feed=null; save(); services(); $('#bk').textContent='Backup restored.'; }catch(e){ $('#be').innerHTML='<p class="warn" style="margin-top:10px">That isn\'t a complete backup. Copy all of the text and paste it again.</p>'; } }; };
 }
 
 /* ---------- navigation ---------- */
