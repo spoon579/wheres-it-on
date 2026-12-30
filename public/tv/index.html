@@ -25,7 +25,8 @@ header .note{margin-left:auto;color:var(--bad);font-size:13px;max-width:380px;te
 h2{font-size:17px;font-weight:650;margin:14px 0 6px}
 .soft{color:var(--soft)}.warn{color:var(--bad)}
 .row{display:flex;gap:14px;overflow-x:auto;padding:6px;margin:0 -6px}
-.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:14px;padding:6px;margin:0 -6px}
+/* minmax(0,…) keeps the columns equal; with plain 1fr, a long service name widens its column */
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:14px;padding:6px;margin:0 -6px}
 .card{width:112px;flex:none;border-radius:6px}
 .grid .card{width:auto}
 .card .poster{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;background:var(--raise);border-radius:5px}
@@ -34,6 +35,10 @@ h2{font-size:17px;font-weight:650;margin:14px 0 6px}
 .card:focus .nm{color:var(--text)}
 .card .tags{height:21px;margin-top:3px;display:flex;gap:4px;overflow:hidden}
 .t{font-size:12.5px;line-height:1;font-weight:650;padding:3px 5px;border-radius:3px;border:1px solid var(--c);color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.t{display:flex;gap:4px}
+.t i,.t u{font-style:normal;text-decoration:none}
+.t i{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.15;margin:-1px 0}
+.t u{flex:none}
 .t.have{background:var(--c);color:var(--ink)}
 .t.more{border-color:transparent;color:var(--soft);padding-left:0;flex:none}
 .c-home{--c:var(--home)}.c-vpn{--c:var(--vpn)}
@@ -44,7 +49,7 @@ h2{font-size:17px;font-weight:650;margin:14px 0 6px}
 .btn:focus .soft{color:var(--ink)}
 .search{display:grid;grid-template-columns:234px 1fr;gap:28px;height:100%}
 .search .out{overflow:auto;padding:0 10px 20px;margin:0 -10px}
-.search .grid{grid-template-columns:repeat(5,1fr)}
+.search .grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 .typed{min-height:40px;font-size:22px;line-height:1.2;padding:6px 10px;border-radius:6px;background:var(--raise);border:1px solid var(--line);margin-bottom:10px;overflow-wrap:anywhere}
 .keys{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
 .keys button{height:34px;border-radius:5px;background:var(--raise);text-align:center;font-size:17px}
@@ -55,7 +60,12 @@ h2{font-size:17px;font-weight:650;margin:14px 0 6px}
 .title h1{font-size:32px;line-height:1.1;font-weight:700;text-wrap:balance}
 .title .about{margin:8px 0 12px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:15px}
 .routes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:6px;margin:0 -6px}
+.cast{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:14px;margin:0 0 8px;padding:0;list-style:none}
+.cast li{font-size:13px;line-height:1.2;overflow-wrap:anywhere}
+.cast .face{display:grid;place-items:center;width:100%;aspect-ratio:1;object-fit:cover;object-position:50% 20%;border-radius:5px;background:var(--raise);margin-bottom:5px;font-size:26px;color:var(--soft)}
+.cast b{display:block;font-weight:600}
+.cast span{color:var(--soft)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:6px;margin:0 -6px}
 .btn[aria-current]{border-color:var(--home)}
 .route{padding:10px 14px;border-radius:6px;border:1.5px solid var(--c);color:var(--c)}
 .route.have{background:var(--c);color:var(--ink)}
@@ -134,7 +144,7 @@ function move(dx,dy){
     else { if(y*dy<=2||(dy>0?r.top<a.bottom-8:r.bottom>a.top+8)) continue;
       const gap=Math.max(0,r.left-a.right,a.left-r.right); d=(dy>0?r.top-a.bottom:a.top-r.bottom)*4+gap*2+Math.abs(x)*.5; }
     if(d<low){ low=d; best=b; } }
-  if(best) go(best);
+  if(best) go(best); else if(dy) app.scrollBy({top:dy*200,behavior:'smooth'});   // nothing more to choose, but maybe more to read
 }
 addEventListener('keydown',e=>{
   parked=false;
@@ -175,7 +185,7 @@ const facts=t=>[t.type==='tv'?'TV':'Movie',t.year,t.vote?t.vote.toFixed(1)+'/10'
 const card=t=>`<button class="card" data-f="${t.type}/${t.id}" data-t='${esc(JSON.stringify(slim(t)))}'>${img(t.poster)}<div class="nm">${esc(t.title)}</div><div class="tags"></div></button>`;
 app.addEventListener('click',e=>{ const b=e.target.closest('.card[data-t]'); if(b){ const t=JSON.parse(b.dataset.t); open({name:'title',t}); } });
 const mine=()=>inUse().sort(order);
-function mark(el,f){ const s=f[0]; $('.tags',el).innerHTML=s?`<span class="t ${cls(s)}">${esc(s.name)}${s.country===HOME?'':' '+esc(country(s.country))}</span>${f.length>1?`<span class="t more">+${f.length-1}</span>`:''}`:''; }
+function mark(el,f){ const s=f[0]; $('.tags',el).innerHTML=s?`<span class="t ${cls(s)}"><i>${esc(s.name)}</i>${s.country===HOME?'':`<u>${esc(country(s.country))}</u>`}</span>${f.length>1?`<span class="t more">+${f.length-1}</span>`:''}`:''; }
 async function markAll(root,list=mine()){ const me=run; await Promise.all([...root.querySelectorAll('.card[data-t]')].map(async el=>{ try{ const f=found(await offers(JSON.parse(el.dataset.t)),list); if(me===run) mark(el,f); }catch(e){} })); }
 
 function connect(){
@@ -267,6 +277,11 @@ async function vpnNow(){                 // says where the TV appears to be, and
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') setTimeout(vpnNow,500); });
 
+function castRow(cast){
+  const c=(cast||[]).slice(0,8); if(!c.length) return '';
+  const face=x=>x.profile_path?`<img class="face" alt="" src="https://image.tmdb.org/t/p/w185${esc(x.profile_path)}">`:`<div class="face">${esc((x.name||'').split(/\s+/).filter(Boolean).map(w=>w[0]).slice(0,2).join(''))}</div>`;
+  return `<h2>Cast</h2><ul class="cast">${c.map(x=>`<li>${face(x)}<b>${esc(x.name)}</b>${x.character?`<span>${esc(x.character)}</span>`:''}</li>`).join('')}</ul>`;
+}
 async function title(s){
   const me=run, {type,id}=s.t; if(!$('.title')) app.innerHTML='<p class="soft">Loading…</p>';
   try{
@@ -275,7 +290,7 @@ async function title(s){
     const len=type==='tv'?(d.number_of_seasons?d.number_of_seasons+' season'+(d.number_of_seasons===1?'':'s'):''):d.runtime?d.runtime+' min':'';
     app.innerHTML=`<div class="title">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc([facts(t),len,(d.genres||[]).map(g=>g.name).join(', ')].filter(Boolean).join(', '))}</p><p class="about">${esc(d.overview||'')}</p>
     ${f.length?`<div class="routes">${f.map(x=>`<button class="route ${cls(x)}" data-f="${esc(x.id)}" data-s="${esc(x.id)}"><b>${esc(label(x))}</b><span>${x.country===HOME?'No VPN':esc(country(x.country))+' VPN'}${x.status==='want'?', not subscribed':''}</span><span class="sea"></span></button>`).join('')}</div>`:'<p style="margin-bottom:12px">Not on any of your services right now.</p>'}
-    <div class="bar"><button class="btn" data-f="wl"></button>${appFixes(f)}</div></div></div><div id="series"></div>`;
+    <div class="bar"><button class="btn" data-f="wl"></button>${appFixes(f)}</div></div></div>${castRow(d.credits?.cast)}<div id="series"></div>`;
     const wl=app.querySelector('[data-f=wl]'), lab=()=>wl.textContent=saved()?'Remove from watchlist':'Add to watchlist'; lab();
     wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===id)):[{...t,added:Date.now()},...S.watchlist]; save(); lab(); };
     fixOn(f);
