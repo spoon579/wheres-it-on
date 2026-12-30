@@ -159,7 +159,7 @@ addEventListener('keydown',e=>{
 
 /* ---------- screens ---------- */
 let run=0; const stack=[{name:'watchlist'}], screen=()=>stack[stack.length-1];
-const TABS=[['watchlist','Watchlist'],['search','Search'],['browse','Browse'],['services','Services']];
+const TABS=[['watchlist','Watchlist'],['recent','Recent'],['search','Search'],['browse','Browse'],['services','Services']];
 function remember(){ const f=document.activeElement?.dataset?.f; if(f){ screen().focus=f; screen().scroll=app.scrollTop; } }
 function open(s){ remember(); stack.push(s); show(); }
 function tab(name){ if(stack[0].name===name&&stack.length===1) return; stack.length=0; stack.push({name}); show(name); }
@@ -181,7 +181,7 @@ function show(onTab){
   head.innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}"${stack[0].name===k?' aria-current="page"':''}>${l}</button>`).join('')+`<p class="note" id="unsynced" hidden></p>`;
   head.onclick=e=>{ const b=e.target.closest('[data-tab]'); if(b) tab(b.dataset.tab); }; showSync();
   if(onTab) head.querySelector('[aria-current]').focus();
-  ({watchlist,search,browse,services,title})[s.name](s);
+  ({watchlist,recent,search,browse,services,title})[s.name](s);
 }
 function route(){ remember(); const h=!parked&&head.contains(document.activeElement)&&document.activeElement.dataset.tab; show(h||undefined); }   // called when synced data changes
 const facts=t=>[t.type==='tv'?'TV':'Movie',t.year,t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
@@ -214,6 +214,12 @@ async function watchlist(){
   const groups=[['Watch now, no VPN',r=>r.f?.[0]&&rank(r.f[0])===0],['Watch with the VPN',r=>r.f?.[0]&&rank(r.f[0])===1],["On services you're interested in",r=>r.f?.[0]&&rank(r.f[0])>1],['Not available right now',r=>r.f&&!r.f.length],["Couldn't check",r=>r.err]];
   app.innerHTML=groups.map(([h,fn])=>{ const g=rows.filter(fn); return g.length?`<h2>${h}</h2><div class="row">${g.map(r=>card(r.t)).join('')}</div>`:''; }).join('');
   rows.forEach(r=>r.f&&mark([...app.querySelectorAll('.card')].find(c=>c.dataset.f===r.t.type+'/'+r.t.id),r.f)); settle();
+}
+
+function recent(){
+  look(2000);
+  app.innerHTML=`<div data-recent>${S.recent.length?`<div class="grid">${S.recent.map(card).join('')}</div><div class="bar" style="margin-top:14px"><button class="btn" data-f="clr">Clear this list</button></div>`:'<p style="margin-top:14px">Nothing here yet. Movies and shows you open, here or on your phone, are listed here with the latest first.</p>'}</div>`;
+  if(S.recent.length){ clearButton(app.querySelector('[data-f=clr]')); markAll(app); } settle();
 }
 
 let results=[], typeTimer;
@@ -289,7 +295,7 @@ async function title(s){
   const me=run, {type,id}=s.t; if(!$('.title')) app.innerHTML='<p class="soft">Loading…</p>';
   try{
     const d=await once(`d/${type}/${id}`,()=>api(`/${type}/${id}`,{language:'en-AU',append_to_response:'credits,external_ids,watch/providers'})); await Promise.all([adLists(),loadPlex()]); if(me!==run) return;
-    const t=slim({...d,media_type:type}), list=mine(), f=found(withPlex(d['watch/providers']?.results||{},type,id),list), saved=()=>S.watchlist.some(x=>x.type===type&&x.id===id);
+    const t=slim({...d,media_type:type}), list=mine(), f=found(withPlex(d['watch/providers']?.results||{},type,id),list), saved=()=>S.watchlist.some(x=>x.type===type&&x.id===id); viewed(t);
     const len=type==='tv'?(d.number_of_seasons?d.number_of_seasons+' season'+(d.number_of_seasons===1?'':'s'):''):d.runtime?d.runtime+' min':'';
     app.innerHTML=`<div class="title">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc([facts(t),len,(d.genres||[]).map(g=>g.name).join(', ')].filter(Boolean).join(', '))}</p><p class="about">${esc(d.overview||'')}</p>
     ${f.length?`<div class="routes">${f.map(x=>`<button class="route ${cls(x)}" data-f="${esc(x.id)}" data-s="${esc(x.id)}"><b>${esc(label(x))}</b><span>${x.country===HOME?'No VPN':esc(country(x.country))+' VPN'}${x.status==='want'?', not subscribed':''}</span><span class="sea"></span></button>`).join('')}</div>`:'<p style="margin-bottom:12px">Not on any of your services right now.</p>'}

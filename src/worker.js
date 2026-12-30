@@ -15,7 +15,7 @@ const ALLOWED = [
 const HOURS = 6;
 const problem = (status, error) => Response.json({ error }, { status, headers: { 'cache-control': 'no-store' } });
 
-const KEY = /^(s\/[\w-]{1,40}|w\/(movie|tv)\/\d{1,10}|c\/[A-Z]{2})$/;
+const KEY = /^(s\/[\w-]{1,40}|[wr]\/(movie|tv)\/\d{1,10}|c\/[A-Z]{2})$/;
 
 // Who is asking: a person signed in through Cloudflare Access, the Plex script, or a
 // connected TV. TVs use /tv/, which Access lets through, so they must send their token.
@@ -78,6 +78,8 @@ async function sync(request, env, url, tv) {
   if (body.user && body.user !== who.email) changes = {};
   const person = env.PERSON.get(env.PERSON.idFromName(who.email));
   const items = await (await person.fetch('https://person/', { method: 'POST', body: JSON.stringify(changes) })).json();
+  // Pages opened before "Recent" existed would take these for something they had deleted.
+  if (!body.recent) for (const k in items) if (k.startsWith('r/')) delete items[k];
   return Response.json({ user: who.email, items }, { headers: { 'cache-control': 'no-store' } });
 }
 

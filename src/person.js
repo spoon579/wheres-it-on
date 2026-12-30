@@ -3,6 +3,7 @@
 // For each row the latest change wins, so two devices can't overwrite each other's
 // other changes. Removed items stay as empty rows, so an old device can't bring them back.
 const MAX_ROWS = 5000;
+const RECENT = 42;                                 // recently viewed titles (r/...) expire past this many; same number as in core.js
 
 export class Person {
   constructor(ctx) {
@@ -19,6 +20,8 @@ export class Person {
       if (!old) rows++;
       this.sql.exec('INSERT OR REPLACE INTO items (k, t, v) VALUES (?, ?, ?)', k, t, c.v === null ? null : JSON.stringify(c.v));
     }
+    for (const type of ['IS NOT NULL', 'IS NULL'])
+      this.sql.exec(`DELETE FROM items WHERE k LIKE 'r/%' AND v ${type} AND k NOT IN (SELECT k FROM items WHERE k LIKE 'r/%' AND v ${type} ORDER BY t DESC LIMIT ${RECENT})`);
     const items = {};
     for (const r of this.sql.exec('SELECT k, v FROM items')) items[r.k] = r.v === null ? null : JSON.parse(r.v);
     return Response.json(items);

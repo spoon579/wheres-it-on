@@ -29,7 +29,7 @@ const ALSO = [{c:'GB',mode:'all'},{c:'US',mode:'all'}];
 /* ---------- storage ---------- */
 const KEY='whereson';
 const copy=x=>JSON.parse(JSON.stringify(x));
-let S={services:copy(DEFAULTS),watchlist:[],scope:'have',via:'any'};
+let S={services:copy(DEFAULTS),watchlist:[],recent:[],scope:'have',via:'any'};
 try{ Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}')); delete S.key; }catch(e){}
 let saveFailed=false;
 function store(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); saveFailed=false; }catch(e){ saveFailed=true; } }
@@ -39,14 +39,23 @@ function save(){ track(); store(); if(Object.keys(S.dirty).length){ clearTimeout
    Each service and saved title syncs separately. S.base is what was last known,
    S.dirty is what has changed here since, with the time it changed. */
 let pushTimer, syncing=null, syncAgain=false, syncNote='', lastT=0;
-const keyed=(sv,wl,al)=>Object.fromEntries([...sv.map(s=>['s/'+s.id,s]),...wl.map(t=>[`w/${t.type}/${t.id}`,t]),...al.map(a=>['c/'+a.c,a])]);
+const keyed=(sv,wl,al,rc=[])=>Object.fromEntries([...sv.map(s=>['s/'+s.id,s]),...wl.map(t=>[`w/${t.type}/${t.id}`,t]),...al.map(a=>['c/'+a.c,a]),...rc.map(t=>[`r/${t.type}/${t.id}`,t])]);
 const asText=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,JSON.stringify(v)]));
 const okService=s=>!!s&&/^[\w-]{1,40}$/.test(s.id)&&typeof s.name==='string'&&/^[A-Z]{2}$/.test(s.country)&&['have','want','off'].includes(s.status)&&(s.rule?Object.hasOwn(RULES,s.rule):Number.isInteger(s.provider))&&(s.ads===undefined||typeof s.ads==='boolean');
 const okTitle=t=>!!t&&/^(movie|tv)$/.test(t.type)&&Number.isInteger(t.id)&&typeof t.title==='string';
 const okCountry=a=>!!a&&/^[A-Z]{2}$/.test(a.c)&&a.c!==HOME&&['all','free'].includes(a.mode);
 const okItem=(k,v)=>k[0]==='s'?okService(v):k[0]==='c'?okCountry(v):okTitle(v);
+/* Titles whose page was opened, newest first, on any of the person's devices. */
+const RECENT=42;
+function viewed(t){
+  const top=S.recent[0]; if(top&&top.type===t.type&&top.id===t.id) return;
+  S.recent=[{...t,seen:Date.now()},...S.recent.filter(x=>!(x.type===t.type&&x.id===t.id))].slice(0,RECENT); save();
+}
+function clearButton(b){                 // the second press clears the list
+  let sure=false; b.onclick=()=>{ if(!sure){ sure=true; b.textContent='Clear all of these? Press again'; return; } S.recent=[]; save(); route(); };
+}
 function track(first){
-  const cur=keyed(S.services,S.watchlist,S.also), t=first?1:(lastT=Math.max(Date.now(),lastT+1));
+  const cur=keyed(S.services,S.watchlist,S.also,S.recent), t=first?1:(lastT=Math.max(Date.now(),lastT+1));
   for(const k in cur){ const j=JSON.stringify(cur[k]); if(j!==S.base[k]){ S.dirty[k]={t,v:copy(cur[k])}; S.base[k]=j; } }
   for(const k in S.base) if(!(k in cur)){ S.dirty[k]={t,v:null}; delete S.base[k]; }
 }
@@ -71,12 +80,13 @@ function adopt(items){                   // the server's copy, plus anything not
   const m=keyed(copy(DEFAULTS),[],copy(ALSO)), over=(k,v)=>{ if(v===null) delete m[k]; else if(okItem(k,v)) m[k]=v; };
   for(const k in items) over(k,items[k]);
   for(const k in S.dirty) over(k,copy(S.dirty[k].v));
-  const was=JSON.stringify([S.services,S.watchlist,S.also]);
+  const was=JSON.stringify([S.services,S.watchlist,S.also]), wasRecent=JSON.stringify(S.recent);
   S.services=Object.keys(m).filter(k=>k[0]==='s').map(k=>m[k]);
   S.watchlist=Object.keys(m).filter(k=>k[0]==='w').map(k=>m[k]).sort((a,b)=>(b.added||0)-(a.added||0));
   S.also=Object.keys(m).filter(k=>k[0]==='c').map(k=>m[k]);
-  S.base=asText(m);
-  return was!==JSON.stringify([S.services,S.watchlist,S.also]);
+  S.recent=Object.keys(m).filter(k=>k[0]==='r').map(k=>m[k]).sort((a,b)=>(b.seen||0)-(a.seen||0)).slice(0,RECENT);
+  S.base=asText(keyed(S.services,S.watchlist,S.also,S.recent));
+  return was!==JSON.stringify([S.services,S.watchlist,S.also])?'all':wasRecent!==JSON.stringify(S.recent)?'recent':'';
 }
 async function sync(quiet){
   if(window.TV&&!TV.token) return;       // a TV that isn't connected yet
@@ -85,7 +95,7 @@ async function sync(quiet){
   return syncing=(async()=>{
     const every=copy(S.dirty), fine=([k,c])=>c.v===null||okItem(k,c.v);
     const sent=Object.fromEntries(Object.entries(every).filter(fine)), stuck=Object.keys(every).length-Object.keys(sent).length;   // one bad item mustn't hold up the rest
-    const body=JSON.stringify({user:S.user||'',changes:sent});
+    const body=JSON.stringify({user:S.user||'',recent:true,changes:sent});
     try{
       const r=await fetch(new URL('api/me/sync',location.origin+location.pathname),{method:'POST',body,redirect:'manual',keepalive:body.length<60000,headers:{'content-type':'application/json',...tvAuth()}});
       if(r.status===401&&window.TV) TV.lost();
@@ -95,7 +105,7 @@ async function sync(quiet){
       if(S.user&&S.user!==d.user) S.dirty={};   // someone else has signed in on this device
       else for(const k in sent) if(S.dirty[k]&&S.dirty[k].t===sent[k].t) delete S.dirty[k];
       S.user=d.user; syncNote=stuck?stuck+(stuck===1?' item':' items')+" can't be synced from this device. Everything else is up to date.":'';
-      const changed=adopt(d.items); store(); if(changed){ feed=null; refresh(); }
+      const changed=adopt(d.items); store(); if(changed==='all'){ feed=null; refresh(); } else if(changed&&document.querySelector('[data-recent]')) refresh();   // a new recent title matters only on that screen
     }catch(e){ syncNote=e instanceof TypeError?"Can't connect. Changes are kept here and will sync later.":e.message; }
     finally{ syncing=null; showSync(); if(syncAgain){ syncAgain=false; sync(); } }
   })();
