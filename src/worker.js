@@ -9,7 +9,7 @@ import { linksFor } from './links.js';
 // The key is a Cloudflare secret called TMDB_KEY, so it never reaches the browser.
 const ALLOWED = [
   /^\/search\/multi$/, /^\/discover\/(movie|tv)$/, /^\/genre\/(movie|tv)\/list$/,
-  /^\/watch\/providers\/(movie|tv|regions)$/, /^\/collection\/\d+$/, /^\/find\/\w+$/, /^\/(movie|tv)\/\d+$/,
+  /^\/watch\/providers\/(movie|tv|regions)$/, /^\/collection\/\d+$/, /^\/find\/\w+$/, /^\/(movie|tv|person)\/\d+$/,
   /^\/(movie|tv)\/\d+\/watch\/providers$/, /^\/tv\/\d+\/season\/\d+\/watch\/providers$/,
 ];
 const HOURS = 6;

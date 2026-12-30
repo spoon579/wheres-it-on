@@ -5,6 +5,7 @@ streaming service has it, and whether it needs the VPN (and for which country).
 
 - **Search / Browse**: no-VPN services are listed first.
 - **Watchlist**: saved titles grouped by where you can watch them now.
+- **Cast**: choose an actor, director or creator on a title's page to see their other work on your services.
 - **Recent**: the last 42 titles opened on any of your devices, latest first.
 - **Title pages**: where to watch it, which seasons each service has, and for movies
   the rest of the series in release order.

@@ -269,6 +269,34 @@ function makeFeed(list){
     }
     this.items.push(...got); return got; } };
 }
+// Who made it: a movie's directors, or a show's creators (shows change director from one episode to the next).
+const makers=(d,type)=>{ const seen=new Set(); return (type==='tv'?d.created_by||[]:(d.credits?.crew||[]).filter(c=>c.job==='Director')).filter(c=>c.id&&!seen.has(c.id)&&seen.add(c.id)); };
+/* What someone has acted in, directed or created, best known first. Talk shows and brief TV appearances as themselves are
+   left out; one-off guest roles, and films where they're themselves, go last.
+   For people known as directors, what they directed comes before what they appeared in. */
+function rolesOf(p){
+  const seen=new Map(), directs=p.known_for_department==='Directing';
+  for(const x of [...p.combined_credits?.cast||[],...(p.combined_credits?.crew||[]).filter(c=>/^(co-)?(director|creator)$/i.test(c.job||''))]){
+    if(!/^(movie|tv)$/.test(x.media_type)||x.adult||(x.genre_ids||[]).some(g=>g===10767||g===10763)||/archive footage/i.test(x.character||'')) continue;
+    const self=/^(self|himself|herself|themselves)\b/i.test((x.character||'').trim()), tv=x.media_type==='tv', eps=x.episode_count||0;
+    if(self&&tv&&eps<6) continue;
+    const k=x.media_type+x.id, minor=+(self||(tv&&eps<3&&!/creator/i.test(x.job||''))||(directs&&!x.job)), was=seen.get(k);
+    if(!was||minor<was.minor) seen.set(k,{t:slim(x),minor,votes:x.vote_count||0});
+  }
+  return [...seen.values()].sort((a,b)=>a.minor-b.minor||b.votes-a.votes).map(x=>x.t);
+}
+const person=id=>once('pp/'+id,()=>api('/person/'+id,{language:'en-AU',append_to_response:'combined_credits'}));
+// Checks them a batch at a time. each(found, checked, total, failed) can return false to stop.
+async function onServices(ts,list,each){
+  let failed=0;
+  for(let i=0;i<ts.length;i+=28){
+    const some=ts.slice(i,i+28), ok=await Promise.all(some.map(async t=>{ try{ return found(await offers(t),list).length>0; }catch(e){ failed++; return false; } }));
+    if(each(some.filter((t,j)=>ok[j]),Math.min(i+28,ts.length),ts.length,failed)===false) return;
+  }
+  if(!ts.length) each([],0,0,0);
+}
+const subscribed=()=>inUse().filter(s=>s.status==='have').sort(order);
+const roleNote=(name,shown,at,total,failed)=>at<total?`Checking… ${at} of ${total}`:failed?`${failed} title${failed===1?'':'s'} couldn't be checked. Try again shortly.`:shown?'':`Nothing with ${name} is on your services right now.`;
 function ranges(ns){ const o=[]; ns.sort((a,b)=>a-b).forEach(n=>{ const l=o[o.length-1]; l&&l[1]===n-1?l[1]=n:o.push([n,n]); }); return o.map(([a,b])=>a===b?a:a+'–'+b).join(', '); }
 // Which seasons each service has, in words: {serviceId: "Seasons 1–2 of 4"}. Empty if there's only one season, or it can't be checked.
 async function seasonsOn(id,seasons,f){

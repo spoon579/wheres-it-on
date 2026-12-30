@@ -61,7 +61,8 @@ h2{font-size:17px;font-weight:650;margin:14px 0 6px}
 .title .about{margin:8px 0 12px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:15px}
 .routes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
 .cast{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:14px;margin:0 0 8px;padding:0;list-style:none}
-.cast li{font-size:13px;line-height:1.2;overflow-wrap:anywhere}
+.cast button{display:block;width:100%;text-align:left;font-size:13px;line-height:1.2;overflow-wrap:anywhere;border-radius:6px}
+.cast button:focus .face{outline:4px solid var(--text);outline-offset:2px}
 .cast .face{display:grid;place-items:center;width:100%;aspect-ratio:1;object-fit:cover;object-position:50% 20%;border-radius:5px;background:var(--raise);margin-bottom:5px;font-size:26px;color:var(--soft)}
 .cast b{display:block;font-weight:600}
 .cast span{color:var(--soft)}
@@ -181,7 +182,7 @@ function show(onTab){
   head.innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}"${stack[0].name===k?' aria-current="page"':''}>${l}</button>`).join('')+`<p class="note" id="unsynced" hidden></p>`;
   head.onclick=e=>{ const b=e.target.closest('[data-tab]'); if(b) tab(b.dataset.tab); }; showSync();
   if(onTab) head.querySelector('[aria-current]').focus();
-  ({watchlist,recent,search,browse,services,title})[s.name](s);
+  ({watchlist,recent,search,browse,services,title,actor})[s.name](s);
 }
 function route(){ remember(); const h=!parked&&head.contains(document.activeElement)&&document.activeElement.dataset.tab; show(h||undefined); }   // called when synced data changes
 const facts=t=>[t.type==='tv'?'TV':'Movie',t.year,t.vote?t.vote.toFixed(1)+'/10':''].filter(Boolean).join(', ');
@@ -286,23 +287,41 @@ async function vpnNow(){                 // says where the TV appears to be, and
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') setTimeout(vpnNow,500); });
 
-function castRow(cast){
-  const c=(cast||[]).slice(0,8); if(!c.length) return '';
+function peopleOf(d,type){               // directors or creators first, then the cast
+  const cast=d.credits?.cast||[], by=makers(d,type).slice(0,3).map(m=>({...m,character:[type==='tv'?'Creator':'Director',cast.find(c=>c.id===m.id)?.character].filter(Boolean).join(', ')}));
+  return [...by,...cast.filter(c=>!by.some(m=>m.id===c.id))].slice(0,8);
+}
+function castRow(c,h){
+   if(!c.length) return '';
   const face=x=>x.profile_path?`<img class="face" alt="" src="https://image.tmdb.org/t/p/w185${esc(x.profile_path)}">`:`<div class="face">${esc((x.name||'').split(/\s+/).filter(Boolean).map(w=>w[0]).slice(0,2).join(''))}</div>`;
-  return `<h2>Cast</h2><ul class="cast">${c.map(x=>`<li>${face(x)}<b>${esc(x.name)}</b>${x.character?`<span>${esc(x.character)}</span>`:''}</li>`).join('')}</ul>`;
+  return `<h2>${h}</h2><ul class="cast">${c.map(x=>`<li><button data-f="p/${+x.id}">${face(x)}<b>${esc(x.name)}</b>${x.character?`<span>${esc(x.character)}</span>`:''}</button></li>`).join('')}</ul>`;
+}
+async function actor(s){                 // what someone is in, on the services you have
+  const me=run, list=subscribed(); let shown=0, placed=false;
+  app.innerHTML=`<h1 style="font-size:28px;line-height:1.1">${esc(s.p.name)}</h1><p class="soft">Movies and shows on your services</p><div class="grid"></div><p class="soft" id="end">Loading…</p>`; settle();
+  try{
+    const p=await person(s.p.id); if(me!==run) return;
+    await onServices(rolesOf(p),list,(ts,at,total,failed)=>{
+      if(me!==run) return false;
+      const grid=$('.grid',app); grid.insertAdjacentHTML('beforeend',ts.map(card).join('')); if(ts.length) markAll(grid,list);
+      shown+=ts.length; $('#end').textContent=roleNote(s.p.name,shown,at,total,failed);
+      if(!placed&&shown){ settle(); placed=!s.focus||document.activeElement?.dataset?.f===s.focus; }
+    });
+  }catch(e){ if(me===run) $('#end').textContent=e.message; }
 }
 async function title(s){
   const me=run, {type,id}=s.t; if(!$('.title')) app.innerHTML='<p class="soft">Loading…</p>';
   try{
     const d=await once(`d/${type}/${id}`,()=>api(`/${type}/${id}`,{language:'en-AU',append_to_response:'credits,external_ids,watch/providers'})); await Promise.all([adLists(),loadPlex()]); if(me!==run) return;
-    const t=slim({...d,media_type:type}), list=mine(), f=found(withPlex(d['watch/providers']?.results||{},type,id),list), saved=()=>S.watchlist.some(x=>x.type===type&&x.id===id); viewed(t);
+    const t=slim({...d,media_type:type}), list=mine(), f=found(withPlex(d['watch/providers']?.results||{},type,id),list), saved=()=>S.watchlist.some(x=>x.type===type&&x.id===id), who=peopleOf(d,type); viewed(t);
     const len=type==='tv'?(d.number_of_seasons?d.number_of_seasons+' season'+(d.number_of_seasons===1?'':'s'):''):d.runtime?d.runtime+' min':'';
     app.innerHTML=`<div class="title">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc([facts(t),len,(d.genres||[]).map(g=>g.name).join(', ')].filter(Boolean).join(', '))}</p><p class="about">${esc(d.overview||'')}</p>
     ${f.length?`<div class="routes">${f.map(x=>`<button class="route ${cls(x)}" data-f="${esc(x.id)}" data-s="${esc(x.id)}"><b>${esc(label(x))}</b><span>${x.country===HOME?'No VPN':esc(country(x.country))+' VPN'}${x.status==='want'?', not subscribed':''}</span><span class="sea"></span></button>`).join('')}</div>`:'<p style="margin-bottom:12px">Not on any of your services right now.</p>'}
-    <div class="bar"><button class="btn" data-f="wl"></button>${appFixes(f)}</div></div></div>${castRow(d.credits?.cast)}<div id="series"></div>`;
+    <div class="bar"><button class="btn" data-f="wl"></button>${appFixes(f)}</div></div></div>${castRow(who,!makers(d,type).length?'Cast':type==='tv'?'Creator and cast':'Director and cast')}<div id="series"></div>`;
     const wl=app.querySelector('[data-f=wl]'), lab=()=>wl.textContent=saved()?'Remove from watchlist':'Add to watchlist'; lab();
     wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===id)):[{...t,added:Date.now()},...S.watchlist]; save(); lab(); };
     fixOn(f);
+    app.querySelectorAll('.cast button').forEach((b,i)=>b.onclick=()=>open({name:'actor',p:who[i]}));
     app.querySelectorAll('.route').forEach(b=>b.onclick=()=>watch(f.find(x=>x.id===b.dataset.s),t)); settle();
     if(type==='tv'&&f.length) seasonsOn(id,d.seasons,f).then(said=>{ if(me===run) app.querySelectorAll('.route').forEach(b=>{ if(said[b.dataset.s]) $('.sea',b).textContent='. '+said[b.dataset.s]; }); });
     if(d.belongs_to_collection){ const c=await once('c/'+d.belongs_to_collection.id,()=>api('/collection/'+d.belongs_to_collection.id,{language:'en-AU'})); if(me!==run) return;

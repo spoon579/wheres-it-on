@@ -240,6 +240,21 @@ async function series(id,current,list,me){
       else fillTags(li,slim({...p,media_type:'movie'}),list,'your'); });
   }catch(e){ if(me===run) box.innerHTML='<h2>In this series</h2>'+errHTML(e); }
 }
+async function actor(id){                // what someone is in, on the services you have
+  const me=++run, list=subscribed(); let shown=0;
+  app.innerHTML='<button class="back" id="back">Back</button><div id="d"><p class="soft">Loading…</p></div>';
+  $('#back').onclick=()=>cameFrom?history.back():location.hash='#/search';
+  try{
+    const p=await person(id); if(me!==run) return;
+    $('#d').innerHTML=`<h1 style="margin-bottom:6px">${esc(p.name)}</h1><p class="soft">Movies and shows on your services</p><ul class="titles"></ul><p id="end" class="soft" style="margin-top:16px" aria-live="polite">Checking…</p>`;
+    const ul=$('.titles');
+    await onServices(rolesOf(p),list,(ts,at,total,failed)=>{
+      if(me!==run) return false;
+      ts.forEach(t=>{ ul.insertAdjacentHTML('beforeend',rowHTML(t)); fillTags(ul.lastElementChild,t,list,'your'); });
+      shown+=ts.length; $('#end').textContent=roleNote(p.name,shown,at,total,failed);
+    });
+  }catch(e){ if(me===run) $('#d').innerHTML=errHTML(e); }
+}
 async function title(type,id){
   const me=++run;
   app.innerHTML='<button class="back" id="back">Back</button><div id="d"><p class="soft">Loading…</p></div>';
@@ -259,7 +274,7 @@ async function title(type,id){
       :`<p><strong>Not on any of your services right now.</strong> ${saved()?'':'Add it to your watchlist to check again later.'}</p>`}
     ${locked.map(s=>`<p class="soft">${esc(s.name)}${s.country===HOME?'':' '+esc(country(s.country))} has this, but not on the ads plan.</p>`).join('')}
     <button class="btn block" id="wl"></button>
-    ${d.overview?`<h2>About</h2><p>${esc(d.overview)}</p>`:''}${d.credits?.cast?.length?`<p class="soft">With ${esc(d.credits.cast.slice(0,5).map(c=>c.name).join(', '))}</p>`:''}
+    ${d.overview?`<h2>About</h2><p>${esc(d.overview)}</p>`:''}${makers(d,type).length?`<p class="soft">${type==='tv'?'Created':'Directed'} by ${makers(d,type).map(c=>`<a href="#/person/${+c.id}">${esc(c.name)}</a>`).join(', ')}</p>`:''}${d.credits?.cast?.length?`<p class="soft">With ${d.credits.cast.slice(0,8).map(c=>`<a href="#/person/${+c.id}">${esc(c.name)}</a>`).join(', ')}</p>`:''}
     <div id="series"></div>
     ${other.length?`<h2>Also streaming on</h2>${other.map(([c,n])=>`<p><strong>${esc(country(c))}:</strong> <span class="soft">${n.map(x=>x.free?`${esc(x.n)} <span class="free">Free</span>`:esc(x.n)).join(', ')}</span></p>`).join('')}`:''}`;
     app.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>{   // switch that place off for good
@@ -383,7 +398,7 @@ function route(){
   cameFrom=was; lastHash=h;
   const fromTitle=was.startsWith('#/title');
   if(page==='title'&&/^(movie|tv)$/.test(a)&&/^\d+$/.test(b)) title(a,b);
-  else if(page==='browse') browse(fromTitle); else if(page==='watchlist') watchlist(); else if(page==='recent') recent(); else if(page==='services') services(); else search();
+  else if(page==='person'&&/^\d+$/.test(a)) actor(a); else if(page==='browse') browse(fromTitle); else if(page==='watchlist') watchlist(); else if(page==='recent') recent(); else if(page==='services') services(); else search();
   const y=fromTitle&&scrolls[h]||0; scrollTo(0,0); if(y) setTimeout(()=>scrollTo(0,y),80);
 }
 document.addEventListener('click',e=>{ const l=e.target.closest('.titles a'); if(!l||!l.hash) return; scrolls[location.hash||'#/search']=scrollY; delete scrolls[l.hash]; });
