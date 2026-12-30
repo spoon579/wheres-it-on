@@ -129,7 +129,10 @@ const asks={}; let askNo=0;
 window.answer=(n,v)=>{ asks[n]?.(v); delete asks[n]; };
 const ask=(fn,ms)=>new Promise(r=>{ const n=++askNo; asks[n]=r; setTimeout(()=>answer(n,''),ms); fn(n); });
 // Asked from Android rather than the page, because a page can reuse a connection made before the VPN changed.
-const where=()=>box?ask(n=>box.where(n),6000):fetch('api/where').then(r=>r.json()).then(r=>r.country).catch(()=>'');
+const where=()=>box?ask(n=>box.where(n),6000):pageWhere();
+const pageWhere=()=>{ const a=new AbortController(), t=setTimeout(()=>a.abort(),5000); return fetch('api/where?'+Date.now(),{signal:a.signal,cache:'no-store'}).then(r=>r.json()).then(r=>r.country||'').catch(()=>'').finally(()=>clearTimeout(t)); };
+// Asks both ways at once. Whichever first says "c" settles it: an old connection can only report the country we're leaving.
+const whereNow=c=>new Promise(done=>{ const n=where().then(v=>{ if(v===c) done(v); return v; }), p=pageWhere().then(v=>{ if(v===c) done(v); return v; }); Promise.all([n,p]).then(([a,b])=>done(a||b)); });
 
 /* ---------- moving around with the remote ---------- */
 const over=$('#over'), head=$('#top');
@@ -322,8 +325,10 @@ function flow(){                         // one full-screen job at a time; Back 
 async function vpnOrAsk(c,{stopped,busy},anyway){
   while(!await vpnTo(c,busy,stopped)){
     if(stopped()) return false;
-    const [h,p]=vpnTrouble(c), v=await tell(h,p,[['again','Try again'],...(anyway?[['open',anyway]]:[]),['cancel','Cancel']]);
-    if(stopped()||v==='cancel') return false; if(v==='open') return true;
+    const [h,p]=vpnTrouble(c), asked=tell(h,p,[['again','Try again'],...(anyway?[['open',anyway]]:[]),['cancel','Cancel']]);
+    let v=''; asked.then(x=>v=x);        // keep checking while the message is up, and carry on if it comes good
+    while(!v){ await Promise.race([asked,sleep(2500)]); if(!v&&vpnWhy==='no-change'&&thereNow(c,await whereNow(c))&&!v) v='there'; if(stopped()) return false; }
+    if(v==='cancel') return false; if(v==='open'||v==='there') return true;
   }
   return !stopped();
 }
@@ -356,21 +361,35 @@ async function whichApp(s){
   if(v) pickApp(s,v); return v||'';
 }
 /* Gets the TV to appear in the right country. True once it does. */
-let vpnWhy='';
+let vpnWhy='', vpnSaw='';
+/* Some VPN servers are listed under a different country from the one they're sold as. When a switch
+   ends up like that, it's remembered as {for, as}, so it counts as already switched next time. */
+let odd=null; try{ odd=JSON.parse(localStorage.getItem('tv-odd')); }catch(e){}
+const setOdd=o=>{ odd=o; try{ o?localStorage.setItem('tv-odd',JSON.stringify(o)):localStorage.removeItem('tv-odd'); }catch(e){} };
+const thereNow=(c,at)=>at===c||(!!at&&odd?.for===c&&odd.as===at);
 async function vpnTo(c,busy,stopped){
-  if(await where()===c) return true; if(!box) return true;
+  const from=await where(); if(thereNow(c,from)||!box) return true; if(stopped()) return false;
   let ready=box.vpnReady(); if(ready==='no-app'){ vpnWhy='no-app'; return false; }
   if(ready==='no-permission'){ await ask(n=>box.askVpn(n),60000); if(stopped()) return false; if(box.vpnReady()!=='ok'){ vpnWhy='no-permission'; return false; } }
-  busy(c===HOME?'Turning off the VPN':'Switching the VPN to '+country(c),'This usually takes a few seconds.');
+  busy(c===HOME?'Turning off the VPN':'Switching the VPN to '+country(c),'This usually takes a few seconds.'); setOdd(null);
   if(c===HOME) for(const x of new Set(['GB','US',...S.services.map(s=>s.country)])){ if(x!==HOME) box.vpnDown(tunnel(x)); } else box.vpnUp(tunnel(c));
-  for(let i=0;i<14;i++){ await sleep(1200); if(stopped()) return false; if(await where()===c) return true; }
+  const t0=Date.now(); let slow=false, same=0; vpnSaw='';
+  while(Date.now()-t0<40000){
+    await sleep(1000); if(stopped()) return false;
+    const at=await whereNow(c); if(stopped()) return false; if(at===c) return true;
+    // Settled somewhere new that isn't home: the VPN did switch, to a server listed under another country.
+    same=at&&at===vpnSaw?same+1:0; vpnSaw=at;
+    if(c!==HOME&&at&&at!==from&&at!==HOME&&same>=2){ setOdd({for:c,as:at}); return true; }
+    if(!slow&&Date.now()-t0>12000){ slow=true; busy(c===HOME?'Turning off the VPN':'Switching the VPN to '+country(c),'Still waiting for the new connection…'); }
+  }
   vpnWhy='no-change'; return false;
 }
 function vpnTrouble(c){
   if(vpnWhy==='no-app') return [c===HOME?'The VPN seems to be on':`Set your VPN to ${country(c)}`,`This TV doesn't seem to be in ${country(c)}. Change the VPN yourself, or install WireGuard so it can be done for you.`];
   if(vpnWhy==='no-permission') return ['WireGuard needs your OK','This app isn\'t allowed to control WireGuard yet. Choose Try again, then Allow.'];
-  return c===HOME?['The VPN is still on','Turn off any other VPN app, such as Surfshark, then try again.']
-    :[`The VPN didn't switch to ${country(c)}`,`In WireGuard, check there's a connection called “${tunnel(c)}”, and that “Allow remote control apps” is ticked under Settings, Advanced. If another VPN app is on, turn it off.`];
+  if(!vpnSaw) return ["Couldn't check the VPN",'This TV couldn\'t reach the internet after the switch. If it connects, this will carry on by itself.'];
+  return c===HOME?['The VPN is still on',`This TV still appears to be in ${country(vpnSaw)}. Turn off any other VPN app, such as Surfshark.`]
+    :[`The VPN didn't switch to ${country(c)}`,`This TV still appears to be in ${country(vpnSaw)}. In WireGuard, check there's a connection called “${tunnel(c)}”, and that “Allow remote control apps” is ticked under Settings, Advanced. If another VPN app is on, turn it off.`];
 }
 
 /* ---------- start ---------- */
