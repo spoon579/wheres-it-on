@@ -64,7 +64,9 @@ GitHub Actions builds it when `tv-app/` changes; the newest is `wheres-it-on-tv.
 - **Which app is which**: the usual services are listed in `public/tv/index.html`. For any
   other, the TV asks which installed app it is, and remembers.
 - **VPN**: WireGuard connections are named `uk` and `us`, and by two-letter code for other
-  countries (`de`). In WireGuard, turn on "Allow remote control apps".
+  countries (`de`). In WireGuard, turn on "Allow remote control apps". The TV version of WireGuard has no
+  settings button, so open its phone layout from a computer first:
+  `adb shell am start -n com.wireguard.android/.activity.MainActivity`, then menu, Settings, Advanced.
 
 ## Plex
 

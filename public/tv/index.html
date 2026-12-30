@@ -389,7 +389,7 @@ function vpnTrouble(c){
   if(vpnWhy==='no-permission') return ['WireGuard needs your OK','This app isn\'t allowed to control WireGuard yet. Choose Try again, then Allow.'];
   if(!vpnSaw) return ["Couldn't check the VPN",'This TV couldn\'t reach the internet after the switch. If it connects, this will carry on by itself.'];
   return c===HOME?['The VPN is still on',`This TV still appears to be in ${country(vpnSaw)}. Turn off any other VPN app, such as Surfshark.`]
-    :[`The VPN didn't switch to ${country(c)}`,`This TV still appears to be in ${country(vpnSaw)}. In WireGuard, check there's a connection called “${tunnel(c)}”, and that “Allow remote control apps” is ticked under Settings, Advanced. If another VPN app is on, turn it off.`];
+    :[`The VPN didn't switch to ${country(c)}`,`This TV still appears to be in ${country(vpnSaw)}. In WireGuard, check there's a connection called “${tunnel(c)}”. If another VPN app is on, or set to connect by itself, turn that off.`];
 }
 
 /* ---------- start ---------- */
