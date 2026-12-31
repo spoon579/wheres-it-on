@@ -20,7 +20,8 @@ change wins.
 
 Under "Also streaming on", a title's page always lists Australia in full. The
 Services page sets which other countries appear, each showing all services or only
-free ones.
+free ones. "Amazon Channel" add-ons are never listed overseas, and in Australia only when
+the same channel isn't there in its own right.
 
 ## How it runs
 
