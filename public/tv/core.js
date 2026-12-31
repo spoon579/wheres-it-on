@@ -198,9 +198,9 @@ const matches=(s,id,name)=>s.rule?RULES[s.rule].test(name.trim()):s.provider===i
 const included=o=>[...(o?.flatrate||[]),...(o?.free||[]),...(o?.ads||[])];   // never rent/buy
 // Free to watch, with or without ads. "Netflix Standard with Ads" and the like still cost money.
 const isFree=(o,name)=>[...(o?.free||[]),...(o?.ads||[])].some(p=>p.provider_name===name)&&(!/with ads$/i.test(name)||/\bfree\b/i.test(name));
-/* "Paramount+ Amazon Channel" and the like are add-ons to that country's Prime Video. Overseas they're never
+/* "Paramount+ Amazon Channel" and the like are add-ons to that country's Prime Video or Apple TV. Overseas they're never
    listed. At home they're left out only if the same channel is there in its own right. */
-const ADDON=/\bamazon channel\b/i;
+const ADDON=/\b(amazon|apple tv(\+| plus)?) channel\b/i;
 const brand=n=>n.toLowerCase().replace(ADDON,'').replace(/\bplus\b/g,'+').replace(/\b(with ads|basic|standard|essential|premium)\b/g,'').replace(/[^\p{L}\p{N}+]/gu,'');
 const spareAddon=(n,c,names)=>ADDON.test(n)&&(c!==HOME||names.some(x=>!ADDON.test(x)&&brand(x)===brand(n)));
 const rank=s=>(s.status==='have'?0:2)+(s.country===HOME?0:1);
