@@ -189,7 +189,7 @@ const facts=t=>[t.type==='tv'?'TV':'Movie',t.year,t.vote?t.vote.toFixed(1)+'/10'
 const card=t=>`<button class="card" data-f="${t.type}/${t.id}" data-t='${esc(JSON.stringify(slim(t)))}'>${img(t.poster)}<div class="nm">${esc(t.title)}</div><div class="tags"></div></button>`;
 app.addEventListener('click',e=>{ const b=e.target.closest('.card[data-t]'); if(b){ const t=JSON.parse(b.dataset.t); open({name:'title',t}); } });
 const mine=()=>inUse().sort(order);
-function mark(el,f){ const s=f[0]; $('.tags',el).innerHTML=s?`<span class="t ${cls(s)}"><i>${esc(s.name)}</i>${s.country===HOME?'':`<u>${esc(country(s.country))}</u>`}</span>${f.length>1?`<span class="t more">+${f.length-1}</span>`:''}`:''; }
+function mark(el,f){ const s=f[0]; $('.tags',el).innerHTML=s?`<span class="t ${cls(s)}"><i>${esc(s.gratis?label(s):s.name)}</i>${s.country===HOME?'':`<u>${esc(country(s.country))}</u>`}</span>${f.length>1?`<span class="t more">+${f.length-1}</span>`:''}`:''; }
 async function markAll(root,list=mine()){ const me=run; await Promise.all([...root.querySelectorAll('.card[data-t]')].map(async el=>{ try{ const f=found(await offers(JSON.parse(el.dataset.t)),list); if(me===run) mark(el,f); }catch(e){} })); }
 
 function connect(){
@@ -316,7 +316,7 @@ async function title(s){
     const t=slim({...d,media_type:type}), list=mine(), f=found(withPlex(d['watch/providers']?.results||{},type,id),list), saved=()=>S.watchlist.some(x=>x.type===type&&x.id===id), who=peopleOf(d,type); viewed(t);
     const len=type==='tv'?(d.number_of_seasons?d.number_of_seasons+' season'+(d.number_of_seasons===1?'':'s'):''):d.runtime?d.runtime+' min':'';
     app.innerHTML=`<div class="title">${img(t.poster,342)}<div><h1>${esc(t.title)}</h1><p class="soft">${esc([facts(t),len,(d.genres||[]).map(g=>g.name).join(', ')].filter(Boolean).join(', '))}</p><p class="about">${esc(d.overview||'')}</p>
-    ${f.length?`<div class="routes">${f.map(x=>`<button class="route ${cls(x)}" data-f="${esc(x.id)}" data-s="${esc(x.id)}"><b>${esc(label(x))}</b><span>${x.country===HOME?'No VPN':esc(country(x.country))+' VPN'}${x.status==='want'?', not subscribed':''}</span><span class="sea"></span></button>`).join('')}</div>`:'<p style="margin-bottom:12px">Not on any of your services right now.</p>'}
+    ${f.length?`<div class="routes">${f.map(x=>`<button class="route ${cls(x)}" data-f="${esc(x.id)}" data-s="${esc(x.id)}"><b>${esc(label(x))}</b><span>${x.country===HOME?'No VPN':esc(country(x.country))+' VPN'}${x.gratis?', free with ads':''}${x.status==='want'?', not subscribed':''}</span><span class="sea"></span></button>`).join('')}</div>`:'<p style="margin-bottom:12px">Not on any of your services right now.</p>'}
     <div class="bar"><button class="btn" data-f="wl"></button>${appFixes(f)}</div></div></div>${castRow(who,!makers(d,type).length?'Cast':type==='tv'?'Creator and cast':'Director and cast')}<div id="series"></div>`;
     const wl=app.querySelector('[data-f=wl]'), lab=()=>wl.textContent=saved()?'Remove from watchlist':'Add to watchlist'; lab();
     wl.onclick=()=>{ S.watchlist=saved()?S.watchlist.filter(x=>!(x.type===type&&x.id===id)):[{...t,added:Date.now()},...S.watchlist]; save(); lab(); };
@@ -356,7 +356,7 @@ async function vpnOrAsk(c,{stopped,busy},anyway){
     // Android may not let WireGuard start a VPN unless it was open a moment ago. This page sleeps while
     // WireGuard is showing, so the next try begins when the person presses Back.
     if(v==='wg'){ box.open('com.wireguard.android',''); await sleep(2500); if(stopped()) return false; }
-    if(v==='cancel') return false; if(v==='open'||v==='there') return true;
+    if(v==='cancel') return false; if(v==='open'&&vpnWhy==='elsewhere') oddOK(c,vpnSaw); if(v==='open'||v==='there') return true;
   }
   return !stopped();
 }
@@ -390,24 +390,26 @@ async function whichApp(s){
 }
 /* Gets the TV to appear in the right country. True once it does. */
 let vpnWhy='', vpnSaw='';
-/* Some VPN servers are listed under a different country from the one they're sold as. When a switch
-   ends up like that, it's remembered as {for, as}, so it counts as already switched next time. */
-let odd=null; try{ odd=JSON.parse(localStorage.getItem('tv-odd')); }catch(e){}
-const setOdd=o=>{ odd=o; try{ o?localStorage.setItem('tv-odd',JSON.stringify(o)):localStorage.removeItem('tv-odd'); }catch(e){} };
-const thereNow=(c,at)=>at===c||(!!at&&odd?.for===c&&odd.as===at);
+/* Some VPN servers come out in a different country from the one they're sold as. Once the person says
+   that's fine, it's remembered as {wanted: actual}. Never for a country that has its own connection,
+   because then the likely cause is the wrong server's file under that name. */
+let odd={}; try{ odd=JSON.parse(localStorage.getItem('tv-odd-ok'))||{}; localStorage.removeItem('tv-odd'); }catch(e){}
+const ours=at=>at===HOME||at==='GB'||at==='US'||S.services.some(s=>s.country===at);
+const oddOK=(c,at)=>{ if(!at||ours(at)) return; odd[c]=at; try{ localStorage.setItem('tv-odd-ok',JSON.stringify(odd)); }catch(e){} };
+const thereNow=(c,at)=>at===c||(!!at&&odd[c]===at&&!ours(at));
 async function vpnTo(c,busy,stopped){
   const from=await where(); if(thereNow(c,from)||!box) return true; if(stopped()) return false;
   let ready=box.vpnReady(); if(ready==='no-app'){ vpnWhy='no-app'; return false; }
   if(ready==='no-permission'){ await ask(n=>box.askVpn(n),60000); if(stopped()) return false; if(box.vpnReady()!=='ok'){ vpnWhy='no-permission'; return false; } }
-  busy(c===HOME?'Turning off the VPN':'Switching the VPN to '+country(c),'This usually takes a few seconds.'); setOdd(null);
+  busy(c===HOME?'Turning off the VPN':'Switching the VPN to '+country(c),'This usually takes a few seconds.');
   if(c===HOME) for(const x of new Set(['GB','US',...S.services.map(s=>s.country)])){ if(x!==HOME) box.vpnDown(tunnel(x)); } else box.vpnUp(tunnel(c));
   const t0=Date.now(); let slow=false, same=0; vpnSaw='';
   while(Date.now()-t0<40000){
     await sleep(1000); if(stopped()) return false;
-    const at=await whereNow(c); if(stopped()) return false; if(at===c) return true;
-    // Settled somewhere new that isn't home: the VPN did switch, to a server listed under another country.
+    const at=await whereNow(c); if(stopped()) return false; if(thereNow(c,at)) return true;
+    // Settled somewhere new that isn't home: the VPN did switch, but not to where it was meant to.
     same=at&&at===vpnSaw?same+1:0; vpnSaw=at;
-    if(c!==HOME&&at&&at!==from&&at!==HOME&&same>=2){ setOdd({for:c,as:at}); return true; }
+    if(c!==HOME&&at&&at!==from&&at!==HOME&&same>=2){ vpnWhy='elsewhere'; return false; }
     if(!slow&&Date.now()-t0>12000){ slow=true; busy(c===HOME?'Turning off the VPN':'Switching the VPN to '+country(c),'Still waiting for the new connection…'); }
   }
   vpnWhy='no-change'; return false;
@@ -415,6 +417,7 @@ async function vpnTo(c,busy,stopped){
 function vpnTrouble(c){
   if(vpnWhy==='no-app') return [c===HOME?'The VPN seems to be on':`Set your VPN to ${country(c)}`,`This TV doesn't seem to be in ${country(c)}. Change the VPN yourself, or install WireGuard so it can be done for you.`];
   if(vpnWhy==='no-permission') return ['WireGuard needs your OK','This app isn\'t allowed to control WireGuard yet. Choose Try again, then Allow.'];
+  if(vpnWhy==='elsewhere') return [`“${tunnel(c)}” connects to ${country(vpnSaw)}`,`The VPN switched, but it came out in ${country(vpnSaw)}, not ${country(c)}. The “${tunnel(c)}” connection in WireGuard is probably set to the wrong server. Replace it with one for ${country(c)}.`];
   if(!vpnSaw) return ["Couldn't check the VPN",'This TV couldn\'t reach the internet after the switch. If it connects, this will carry on by itself.'];
   return c===HOME?['The VPN is still on',`This TV still appears to be in ${country(vpnSaw)}. Turn off any other VPN app, such as Surfshark.`]
     :[`The VPN didn't switch to ${country(c)}`,`This TV still appears to be in ${country(vpnSaw)}. Open WireGuard, check there's a connection called “${tunnel(c)}”, then press Back and it will try again. If another VPN app is on, or set to connect by itself, turn that off.`];

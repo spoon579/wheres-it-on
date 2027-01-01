@@ -235,8 +235,10 @@ function plan(o,s){
   const names=included(o[s.country]).filter(p=>matches(s,p.provider_id,p.provider_name)).map(p=>p.provider_name.trim());
   return !names.length?'':!adsHere(s)||names.some(n=>ADS[s.rule].test(n))?'all':'full';
 }
-const found=(o,list)=>list.map(s=>({...s,plan:plan(o,s)})).filter(s=>s.plan==='all'||(s.plan==='full'&&!(s.status==='have'&&s.ads)));
-const label=s=>s.name+(s.plan==='full'&&s.status==='want'?' (ad-free only)':'');
+// On YouTube's free, ad-supported shelf, which has nothing to do with Premium.
+const gratis=(o,s)=>{ if(s.rule!=='youtube') return false; const n=included(o[s.country]).filter(p=>matches(s,p.provider_id,p.provider_name)); return n.length>0&&n.every(p=>/ free$/i.test(p.provider_name.trim())); };
+const found=(o,list)=>list.map(s=>({...s,plan:plan(o,s),gratis:gratis(o,s)})).filter(s=>s.plan==='all'||(s.plan==='full'&&!(s.status==='have'&&s.ads)));
+const label=s=>(s.gratis?s.name.replace(/ premium$/i,''):s.name)+(s.plan==='full'&&s.status==='want'?' (ad-free only)':'');
 const cls=s=>(s.country===HOME?'c-home':'c-vpn')+(s.status==='have'?' have':'');
 const tag=s=>`<span class="tag ${cls(s)}"><span>${esc(label(s))}</span>${s.country===HOME?'':`<span class="via">${esc(country(s.country))} VPN</span>`}</span>`;
 const legend=()=>`<div class="key"><span><i class="f c-home"></i>No VPN</span><span><i class="f c-vpn"></i>Needs VPN</span>${S.scope==='all'?'<span><i class="c-home"></i>Outline: not subscribed</span>':''}</div>`;
