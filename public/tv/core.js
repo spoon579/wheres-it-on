@@ -235,7 +235,7 @@ function plan(o,s){
   const names=included(o[s.country]).filter(p=>matches(s,p.provider_id,p.provider_name)).map(p=>p.provider_name.trim());
   return !names.length?'':!adsHere(s)||names.some(n=>ADS[s.rule].test(n))?'all':'full';
 }
-// On YouTube's free, ad-supported shelf, which has nothing to do with Premium.
+// Free to anyone on YouTube, with ads unless they have Premium.
 const gratis=(o,s)=>{ if(s.rule!=='youtube') return false; const n=included(o[s.country]).filter(p=>matches(s,p.provider_id,p.provider_name)); return n.length>0&&n.every(p=>/ free$/i.test(p.provider_name.trim())); };
 const found=(o,list)=>list.map(s=>({...s,plan:plan(o,s),gratis:gratis(o,s)})).filter(s=>s.plan==='all'||(s.plan==='full'&&!(s.status==='have'&&s.ads)));
 const label=s=>(s.gratis?s.name.replace(/ premium$/i,''):s.name)+(s.plan==='full'&&s.status==='want'?' (ad-free only)':'');
