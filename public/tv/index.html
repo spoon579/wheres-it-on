@@ -350,9 +350,12 @@ function flow(){                         // one full-screen job at a time; Back 
 async function vpnOrAsk(c,{stopped,busy},anyway){
   while(!await vpnTo(c,busy,stopped)){
     if(stopped()) return false;
-    const [h,p]=vpnTrouble(c), asked=tell(h,p,[['again','Try again'],...(anyway?[['open',anyway]]:[]),['cancel','Cancel']]);
+    const [h,p]=vpnTrouble(c), asked=tell(h,p,[['again','Try again'],...(c!==HOME&&vpnWhy==='no-change'?[['wg','Open WireGuard, then try again']]:[]),...(anyway?[['open',anyway]]:[]),['cancel','Cancel']]);
     let v=''; asked.then(x=>v=x);        // keep checking while the message is up, and carry on if it comes good
     while(!v){ await Promise.race([asked,sleep(2500)]); if(!v&&vpnWhy==='no-change'&&thereNow(c,await whereNow(c))&&!v) v='there'; if(stopped()) return false; }
+    // Android may not let WireGuard start a VPN unless it was open a moment ago. This page sleeps while
+    // WireGuard is showing, so the next try begins when the person presses Back.
+    if(v==='wg'){ box.open('com.wireguard.android',''); await sleep(2500); if(stopped()) return false; }
     if(v==='cancel') return false; if(v==='open'||v==='there') return true;
   }
   return !stopped();
@@ -414,7 +417,7 @@ function vpnTrouble(c){
   if(vpnWhy==='no-permission') return ['WireGuard needs your OK','This app isn\'t allowed to control WireGuard yet. Choose Try again, then Allow.'];
   if(!vpnSaw) return ["Couldn't check the VPN",'This TV couldn\'t reach the internet after the switch. If it connects, this will carry on by itself.'];
   return c===HOME?['The VPN is still on',`This TV still appears to be in ${country(vpnSaw)}. Turn off any other VPN app, such as Surfshark.`]
-    :[`The VPN didn't switch to ${country(c)}`,`This TV still appears to be in ${country(vpnSaw)}. In WireGuard, check there's a connection called “${tunnel(c)}”. If another VPN app is on, or set to connect by itself, turn that off.`];
+    :[`The VPN didn't switch to ${country(c)}`,`This TV still appears to be in ${country(vpnSaw)}. Open WireGuard, check there's a connection called “${tunnel(c)}”, then press Back and it will try again. If another VPN app is on, or set to connect by itself, turn that off.`];
 }
 
 /* ---------- start ---------- */

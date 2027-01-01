@@ -70,6 +70,8 @@ GitHub Actions builds it when `tv-app/` changes; the newest is `wheres-it-on-tv.
   countries (`de`). In WireGuard, turn on "Allow remote control apps". The TV version of WireGuard has no
   settings button, so open its phone layout from a computer first:
   `adb shell am start -n com.wireguard.android/.activity.MainActivity`, then menu, Settings, Advanced.
+  Android can refuse to let WireGuard start the VPN unless it was open recently ("app is in background"). To allow it:
+  `adb shell dumpsys deviceidle whitelist +com.wireguard.android`
 
 ## Plex
 
